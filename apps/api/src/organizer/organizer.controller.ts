@@ -1,0 +1,61 @@
+import { Controller, Get, Param, Query, UseGuards, Req } from '@nestjs/common';
+import { AuthGuard } from '@nestjs/passport';
+import { OrganizerService } from './organizer.service';
+import type { AuthenticatedRequest } from '../auth/types/authenticated-request';
+
+@Controller('organizer')
+@UseGuards(AuthGuard('access-token'))
+export class OrganizerController {
+  constructor(private readonly organizerService: OrganizerService) {}
+
+  @Get('dashboard')
+  getDashboard(@Req() req: AuthenticatedRequest) {
+    return this.organizerService.getDashboard(req.user.id);
+  }
+
+  @Get('events')
+  getEvents(
+    @Req() req: AuthenticatedRequest,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('status') status?: string,
+  ) {
+    return this.organizerService.getEvents(req.user.id, {
+      page: page ? parseInt(page, 10) : undefined,
+      limit: limit ? parseInt(limit, 10) : undefined,
+      status,
+    });
+  }
+
+  @Get('events/:eventId')
+  getEventDetail(
+    @Param('eventId') eventId: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.organizerService.getEventDetail(eventId, req.user.id);
+  }
+
+  @Get('events/:eventId/orders')
+  getEventOrders(
+    @Param('eventId') eventId: string,
+    @Req() req: AuthenticatedRequest,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('status') status?: string,
+  ) {
+    return this.organizerService.getEventOrders(eventId, req.user.id, {
+      page: page ? parseInt(page, 10) : undefined,
+      limit: limit ? parseInt(limit, 10) : undefined,
+      status,
+    });
+  }
+
+  @Get('reports')
+  getReports(
+    @Req() req: AuthenticatedRequest,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    return this.organizerService.getReports(req.user.id, { startDate, endDate });
+  }
+}

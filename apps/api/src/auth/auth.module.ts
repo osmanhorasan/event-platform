@@ -6,9 +6,11 @@ import { PassportModule } from '@nestjs/passport';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { AccessTokenStrategy } from './strategies/access-token.strategy';
+import { PrismaModule } from '../prisma/prisma.module';
 
 @Module({
   imports: [
+    PrismaModule,
     PassportModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
@@ -23,5 +25,6 @@ import { AccessTokenStrategy } from './strategies/access-token.strategy';
   ],
   controllers: [AuthController],
   providers: [AuthService, AccessTokenStrategy],
+  exports: [AuthService],
 })
 export class AuthModule {}

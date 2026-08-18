@@ -1,8 +1,3 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -12,11 +7,42 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// ─── Enums ───────────────────────────────────────────────
+
 enum UserRole {
   CUSTOMER
   ORGANIZER
   ADMIN
 }
+
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  CANCELLED
+  COMPLETED
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  REFUNDED
+}
+
+enum CouponType {
+  PERCENTAGE
+  FIXED
+}
+
+enum PluginType {
+  PAYMENT
+  SEATMAP
+  SMS
+  EMAIL
+  EVENT_TYPE
+}
+
+// ─── User & Auth ─────────────────────────────────────────
 
 model User {
   id              String    @id @default(cuid())
@@ -25,14 +51,21 @@ model User {
   passwordHash    String
   firstName       String?
   lastName        String?
+  phone           String?
   role            UserRole  @default(CUSTOMER)
   isActive        Boolean   @default(true)
   emailVerifiedAt DateTime?
 
-  sessions UserSession[]
+  sessions          UserSession[]
+  organizedEvents   Event[]
+  orders            Order[]
+  coupons           Coupon[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([role])
+  @@index([isActive])
 }
 
 model UserSession {
@@ -55,4 +88,224 @@ model UserSession {
   @@index([userId])
   @@index([expiresAt])
   @@index([revokedAt])
+}
+
+// ─── Venue ───────────────────────────────────────────────
+
+model Venue {
+  id        String  @id @default(cuid())
+  name      String
+  address   String?
+  city      String?
+  country   String? @default("Turkey")
+  capacity  Int?
+  mapConfig Json?
+
+  events Event[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([city])
+}
+
+// ─── Category ────────────────────────────────────────────
+
+model Category {
+  id       String  @id @default(cuid())
+  name     String  @unique
+  slug     String  @unique
+  icon     String?
+  isActive Boolean @default(true)
+
+  events Event[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([slug])
+  @@index([isActive])
+}
+
+// ─── Event ───────────────────────────────────────────────
+
+model Event {
+  id          String      @id @default(cuid())
+  title       String
+  slug        String      @unique
+  description String?
+  imageUrl    String?
+
+  date        DateTime
+  dateEnd     DateTime?
+  doorsOpen   DateTime?
+
+  status      EventStatus @default(DRAFT)
+  isFeatured  Boolean     @default(false)
+  maxPerOrder Int         @default(10)
+
+  organizerId String
+  categoryId  String
+  venueId     String?
+
+  organizer   User        @relation(fields: [organizerId], references: [id])
+  category    Category    @relation(fields: [categoryId], references: [id])
+  venue       Venue?      @relation(fields: [venueId], references: [id])
+  ticketTypes TicketType[]
+  orders      Order[]
+  coupons     Coupon[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([slug])
+  @@index([status])
+  @@index([date])
+  @@index([organizerId])
+  @@index([categoryId])
+  @@index([venueId])
+  @@index([isFeatured])
+}
+
+// ─── Ticket Type ─────────────────────────────────────────
+
+model TicketType {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  price       Decimal  @db.Decimal(10, 2)
+  quantity    Int
+  sold        Int      @default(0)
+  minPerOrder Int      @default(1)
+  maxPerOrder Int      @default(10)
+  isActive    Boolean  @default(true)
+
+  eventId String
+  event   Event   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  orderItems OrderItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([eventId])
+  @@index([isActive])
+}
+
+// ─── Order ───────────────────────────────────────────────
+
+model Order {
+  id           String      @id @default(cuid())
+  orderNumber  String      @unique
+  status       OrderStatus @default(PENDING)
+  totalAmount  Decimal     @db.Decimal(10, 2)
+  currency     String      @default("TRY")
+  paymentId    String?
+  paymentMethod String?
+  couponId     String?
+  notes        String?
+
+  userId   String
+  eventId  String
+  user     User    @relation(fields: [userId], references: [id])
+  event    Event   @relation(fields: [eventId], references: [id])
+  coupon   Coupon? @relation(fields: [couponId], references: [id])
+  items    OrderItem[]
+
+  paidAt      DateTime?
+  cancelledAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId])
+  @@index([eventId])
+  @@index([status])
+  @@index([orderNumber])
+  @@index([paymentId])
+}
+
+// ─── Order Item ──────────────────────────────────────────
+
+model OrderItem {
+  id           String  @id @default(cuid())
+  quantity     Int
+  unitPrice    Decimal @db.Decimal(10, 2)
+  totalPrice   Decimal @db.Decimal(10, 2)
+
+  orderId      String
+  ticketTypeId String
+  order        Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  ticketType   TicketType @relation(fields: [ticketTypeId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([orderId])
+  @@index([ticketTypeId])
+}
+
+// ─── Coupon ──────────────────────────────────────────────
+
+model Coupon {
+  id        String     @id @default(cuid())
+  code      String     @unique
+  type      CouponType
+  value     Decimal    @db.Decimal(10, 2)
+  maxUses   Int?
+  usedCount Int        @default(0)
+  minAmount Decimal?   @db.Decimal(10, 2)
+  validFrom DateTime   @default(now())
+  validUntil DateTime
+  isActive  Boolean    @default(true)
+
+  eventId String?
+  event   Event?  @relation(fields: [eventId], references: [id])
+  userId  String?
+  user    User?   @relation(fields: [userId], references: [id])
+  orders  Order[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([code])
+  @@index([eventId])
+  @@index([isActive])
+  @@index([validUntil])
+}
+
+// ─── Plugin System ───────────────────────────────────────
+
+model Plugin {
+  id          String     @id @default(cuid())
+  name        String     @unique
+  slug        String     @unique
+  description String?
+  version     String
+  type        PluginType
+  isActive    Boolean    @default(false)
+  config      Json?
+
+  settings PluginSetting[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([slug])
+  @@index([type])
+  @@index([isActive])
+}
+
+model PluginSetting {
+  id       String @id @default(cuid())
+  key      String
+  value    String
+  isSecret Boolean @default(false)
+
+  pluginId String
+  plugin   Plugin @relation(fields: [pluginId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([pluginId, key])
+  @@index([pluginId])
 }
