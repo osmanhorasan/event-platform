@@ -49,11 +49,11 @@ describe('OrdersService', () => {
         findUnique: jest.fn(),
         update: jest.fn(),
       },
-      $transaction: jest.fn((fns: Function[]) => {
-        if (Array.isArray(fns)) {
-          return Promise.all(fns.map((fn) => fn()));
+      $transaction: jest.fn(async (fnOrArray: Function | Function[]) => {
+        if (Array.isArray(fnOrArray)) {
+          return Promise.all(fnOrArray.map((fn) => fn()));
         }
-        return fns();
+        return fnOrArray();
       }),
     };
 

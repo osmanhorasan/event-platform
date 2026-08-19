@@ -1,0 +1,252 @@
+const API_URL =
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1";
+
+type ApiResponse<T> = {
+  success: boolean;
+  data: T;
+  error?: { message: string; statusCode?: number };
+  timestamp: string;
+};
+
+export type User = {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  role: string;
+  isActive: boolean;
+  createdAt: string;
+};
+
+export type Category = {
+  id: string;
+  name: string;
+  slug: string;
+  icon?: string;
+  isActive: boolean;
+  _count?: { events: number };
+};
+
+export type Venue = {
+  id: string;
+  name: string;
+  address?: string;
+  city?: string;
+  country?: string;
+  capacity?: number;
+};
+
+export type TicketType = {
+  id: string;
+  name: string;
+  description?: string;
+  price: number;
+  quantity: number;
+  sold: number;
+  minPerOrder: number;
+  maxPerOrder: number;
+  isActive: boolean;
+};
+
+export type Event = {
+  id: string;
+  title: string;
+  slug: string;
+  description?: string;
+  imageUrl?: string;
+  date: string;
+  dateEnd?: string;
+  doorsOpen?: string;
+  status: string;
+  isFeatured: boolean;
+  maxPerOrder: number;
+  categoryId: string;
+  venueId?: string;
+  organizerId: string;
+  category?: Category;
+  venue?: Venue;
+  organizer?: { id: string; firstName?: string; lastName?: string; email: string };
+  ticketTypes?: TicketType[];
+  _count?: { orders: number };
+};
+
+export type EventListResponse = {
+  events: Event[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+};
+
+export type OrderItem = {
+  id: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  ticketType: { id: string; name: string };
+};
+
+export type Order = {
+  id: string;
+  orderNumber: string;
+  status: string;
+  totalAmount: number;
+  currency: string;
+  paymentMethod?: string;
+  notes?: string;
+  event: { id: string; title: string; date?: string; imageUrl?: string };
+  items: OrderItem[];
+  coupon?: { code: string; type: string; value: number };
+  paidAt?: string;
+  createdAt: string;
+};
+
+export type OrderListResponse = {
+  orders: Order[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+};
+
+export type OrganizerDashboard = {
+  stats: {
+    totalEvents: number;
+    publishedEvents: number;
+    totalOrders: number;
+    totalRevenue: number;
+  };
+  recentOrders: Order[];
+  upcomingEvents: Event[];
+};
+
+export type OrganizerReports = {
+  totalOrders: number;
+  totalRevenue: number;
+  byEvent: { event: Event; orders: number; revenue: number }[];
+  byDate: { date: string; orders: number; revenue: number }[];
+};
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const response = await fetch(`${API_URL}${path}`, {
+    ...options,
+    credentials: 'include',
+    headers: { "Content-Type": "application/json", ...options.headers },
+  });
+  const body = (await response.json()) as ApiResponse<T>;
+  if (!response.ok || !body.success) {
+    throw new Error(body.error?.message ?? "Bir hata olustu.");
+  }
+  return body.data;
+}
+
+async function authenticatedRequest<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const accessToken = sessionStorage.getItem("accessToken");
+  if (!accessToken) throw new Error("Oturum bulunamadi.");
+  const response = await fetch(`${API_URL}${path}`, {
+    ...options,
+    credentials: 'include',
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+      ...options.headers,
+    },
+  });
+  const body = (await response.json()) as ApiResponse<T>;
+  if (response.status === 401) {
+    sessionStorage.removeItem("accessToken");
+    sessionStorage.removeItem("user");
+    window.location.href = "/login";
+    throw new Error("Oturum sureci doldu.");
+  }
+  if (!response.ok || !body.success) {
+    throw new Error(body.error?.message ?? "Bir hata olustu.");
+  }
+  return body.data;
+}
+
+export const organizerApi = {
+  getDashboard() {
+    return authenticatedRequest<OrganizerDashboard>("/organizer/dashboard");
+  },
+  getEvents(page?: number, limit?: number, status?: string) {
+    const params = new URLSearchParams();
+    if (page) params.set("page", String(page));
+    if (limit) params.set("limit", String(limit));
+    if (status) params.set("status", status);
+    const query = params.toString();
+    return authenticatedRequest<EventListResponse>(`/organizer/events${query ? `?${query}` : ""}`);
+  },
+  getEventDetail(eventId: string) {
+    return authenticatedRequest<Event>(`/organizer/events/${eventId}`);
+  },
+  getEventOrders(eventId: string, page?: number, limit?: number, status?: string) {
+    const params = new URLSearchParams();
+    if (page) params.set("page", String(page));
+    if (limit) params.set("limit", String(limit));
+    if (status) params.set("status", status);
+    const query = params.toString();
+    return authenticatedRequest<OrderListResponse>(`/organizer/events/${eventId}/orders${query ? `?${query}` : ""}`);
+  },
+  getReports(startDate?: string, endDate?: string) {
+    const params = new URLSearchParams();
+    if (startDate) params.set("startDate", startDate);
+    if (endDate) params.set("endDate", endDate);
+    const query = params.toString();
+    return authenticatedRequest<OrganizerReports>(`/organizer/reports${query ? `?${query}` : ""}`);
+  },
+};
+
+export const eventsApi = {
+  create(input: { title: string; slug: string; description?: string; date: string; categoryId: string; venueId?: string }) {
+    return authenticatedRequest<Event>("/events", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+  update(id: string, input: Record<string, unknown>) {
+    return authenticatedRequest<Event>(`/events/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(input),
+    });
+  },
+  remove(id: string) {
+    return authenticatedRequest<void>(`/events/${id}`, { method: "DELETE" });
+  },
+  updateStatus(id: string, status: string) {
+    return authenticatedRequest<Event>(`/events/${id}/status`, {
+      method: "PUT",
+      body: JSON.stringify({ status }),
+    });
+  },
+};
+
+export const venuesApi = {
+  findAll() {
+    return authenticatedRequest<Venue[]>("/venues");
+  },
+};
+
+export const ticketsApi = {
+  findByEvent(eventId: string) {
+    return authenticatedRequest<TicketType[]>(`/events/${eventId}/tickets`);
+  },
+  create(eventId: string, input: { name: string; price: number; quantity: number; minPerOrder?: number; maxPerOrder?: number }) {
+    return authenticatedRequest<TicketType>(`/events/${eventId}/tickets`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+  update(id: string, input: Record<string, unknown>) {
+    return authenticatedRequest<TicketType>(`/tickets/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(input),
+    });
+  },
+  remove(id: string) {
+    return authenticatedRequest<void>(`/tickets/${id}`, { method: "DELETE" });
+  },
+};

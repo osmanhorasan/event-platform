@@ -57,15 +57,51 @@ model User {
   emailVerifiedAt DateTime?
 
   sessions          UserSession[]
+  passwordResets    PasswordReset[]
+  emailVerifications EmailVerification[]
   organizedEvents   Event[]
   orders            Order[]
   coupons           Coupon[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  deletedAt DateTime?
 
   @@index([role])
   @@index([isActive])
+  @@index([deletedAt])
+}
+
+model PasswordReset {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String
+  expiresAt DateTime
+  usedAt    DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([tokenHash])
+  @@index([expiresAt])
+}
+
+model EmailVerification {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String
+  expiresAt DateTime
+  usedAt    DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([tokenHash])
+  @@index([expiresAt])
 }
 
 model UserSession {
@@ -81,13 +117,19 @@ model UserSession {
   revokedAt  DateTime?
   lastUsedAt DateTime?
 
+  deletedAt DateTime?
+
   createdAt DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@unique([userId, refreshTokenHash])
   @@index([userId])
   @@index([expiresAt])
   @@index([revokedAt])
+  @@index([userId, revokedAt])
+  @@index([refreshTokenHash])
+  @@index([deletedAt])
 }
 
 // ─── Venue ───────────────────────────────────────────────
@@ -105,8 +147,10 @@ model Venue {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  deletedAt DateTime?
 
   @@index([city])
+  @@index([deletedAt])
 }
 
 // ─── Category ────────────────────────────────────────────
@@ -122,9 +166,11 @@ model Category {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  deletedAt DateTime?
 
   @@index([slug])
   @@index([isActive])
+  @@index([deletedAt])
 }
 
 // ─── Event ───────────────────────────────────────────────
@@ -155,6 +201,8 @@ model Event {
   orders      Order[]
   coupons     Coupon[]
 
+  deletedAt DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -165,6 +213,9 @@ model Event {
   @@index([categoryId])
   @@index([venueId])
   @@index([isFeatured])
+  @@index([status, date])
+  @@index([organizerId, status])
+  @@index([deletedAt])
 }
 
 // ─── Ticket Type ─────────────────────────────────────────
@@ -185,11 +236,15 @@ model TicketType {
 
   orderItems OrderItem[]
 
+  deletedAt DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([eventId])
   @@index([isActive])
+  @@index([eventId, isActive])
+  @@index([deletedAt])
 }
 
 // ─── Order ───────────────────────────────────────────────
@@ -214,6 +269,7 @@ model Order {
 
   paidAt      DateTime?
   cancelledAt DateTime?
+  deletedAt   DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -222,6 +278,9 @@ model Order {
   @@index([status])
   @@index([orderNumber])
   @@index([paymentId])
+  @@index([userId, createdAt])
+  @@index([eventId, status])
+  @@index([deletedAt])
 }
 
 // ─── Order Item ──────────────────────────────────────────
@@ -263,6 +322,8 @@ model Coupon {
   user    User?   @relation(fields: [userId], references: [id])
   orders  Order[]
 
+  deletedAt DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -270,6 +331,7 @@ model Coupon {
   @@index([eventId])
   @@index([isActive])
   @@index([validUntil])
+  @@index([deletedAt])
 }
 
 // ─── Plugin System ───────────────────────────────────────

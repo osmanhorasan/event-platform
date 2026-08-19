@@ -32,7 +32,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const clearSession = useCallback(() => {
     sessionStorage.removeItem("accessToken");
-    sessionStorage.removeItem("refreshToken");
     sessionStorage.removeItem("user");
 
     setUser(null);
@@ -74,9 +73,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const response = await authApi.login(input);
 
       sessionStorage.setItem("accessToken", response.accessToken);
-
-      sessionStorage.setItem("refreshToken", response.refreshToken);
-
       sessionStorage.setItem("user", JSON.stringify(response.user));
 
       setUser(response.user);
@@ -87,12 +83,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(async () => {
-    const refreshToken = sessionStorage.getItem("refreshToken");
-
     try {
-      if (refreshToken) {
-        await authApi.logout(refreshToken);
-      }
+      await authApi.logout();
     } finally {
       clearSession();
       router.replace("/login");

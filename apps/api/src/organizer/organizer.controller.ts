@@ -1,10 +1,13 @@
 import { Controller, Get, Param, Query, UseGuards, Req } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
 import { OrganizerService } from './organizer.service';
 import type { AuthenticatedRequest } from '../auth/types/authenticated-request';
 
 @Controller('organizer')
-@UseGuards(AuthGuard('access-token'))
+@UseGuards(AuthGuard('access-token'), RolesGuard)
+@Roles('ORGANIZER', 'ADMIN')
 export class OrganizerController {
   constructor(private readonly organizerService: OrganizerService) {}
 

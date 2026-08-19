@@ -94,6 +94,12 @@ export function LoginForm() {
           <Button type="submit" className="w-full" disabled={loading}>
             {loading ? "Giriş yapılıyor..." : "Giriş Yap"}
           </Button>
+
+          <p className="text-center text-sm text-gray-500">
+            <a href="/forgot-password" className="text-blue-600 hover:underline">
+              Şifremi Unuttum
+            </a>
+          </p>
         </form>
       </CardContent>
     </Card>

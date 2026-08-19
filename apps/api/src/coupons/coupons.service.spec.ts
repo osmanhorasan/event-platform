@@ -146,7 +146,7 @@ describe('CouponsService', () => {
     it('should create a new coupon', async () => {
       const dto = {
         code: 'NEW10',
-        type: 'PERCENTAGE',
+        type: 'PERCENTAGE' as const,
         value: 10,
         validUntil: '2026-12-31',
       };
@@ -161,7 +161,7 @@ describe('CouponsService', () => {
     it('should throw ConflictException when code already exists', async () => {
       const dto = {
         code: 'EXISTING',
-        type: 'PERCENTAGE',
+        type: 'PERCENTAGE' as const,
         value: 10,
         validUntil: '2026-12-31',
       };

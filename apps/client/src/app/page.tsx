@@ -12,13 +12,17 @@ import {
 
 import { ProtectedRoute } from "@/components/auth/protected-route";
 import { useAuth } from "@/providers/auth-provider";
+import PublicLanding from "./landing";
 
 function HomeContent() {
   const { user, logout } = useAuth();
 
   if (!user) {
-    return null;
+    return <PublicLanding />;
   }
+
+  const DASHBOARD_URL = process.env.NEXT_PUBLIC_DASHBOARD_URL ?? "http://localhost:3001";
+  const ADMIN_URL = process.env.NEXT_PUBLIC_ADMIN_URL ?? "http://localhost:3002";
 
   return (
     <main className="min-h-screen p-10">
@@ -32,6 +36,9 @@ function HomeContent() {
         </div>
         <div className="flex items-center gap-2">
           <ThemeToggle />
+          <Link href="/profile" className="rounded border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50">
+            Profil
+          </Link>
           <Button variant="outline" onClick={logout}>
             Cikis Yap
           </Button>
@@ -64,7 +71,7 @@ function HomeContent() {
         </Link>
 
         {user.role === "ORGANIZER" && (
-          <Link href="/dashboard">
+          <a href={DASHBOARD_URL}>
             <Card className="cursor-pointer transition-shadow hover:shadow-md">
               <CardHeader>
                 <CardTitle>Organizator Paneli</CardTitle>
@@ -74,11 +81,11 @@ function HomeContent() {
                 <Button className="mt-4">Gir</Button>
               </CardContent>
             </Card>
-          </Link>
+          </a>
         )}
 
         {user.role === "ADMIN" && (
-          <Link href="/admin">
+          <a href={ADMIN_URL}>
             <Card className="cursor-pointer transition-shadow hover:shadow-md">
               <CardHeader>
                 <CardTitle>Admin Paneli</CardTitle>
@@ -88,7 +95,7 @@ function HomeContent() {
                 <Button className="mt-4">Gir</Button>
               </CardContent>
             </Card>
-          </Link>
+          </a>
         )}
       </div>
     </main>

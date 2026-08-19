@@ -1,13 +1,19 @@
-import { Controller, Get, Post, Put, Body, Param, Query, UseGuards, Req } from '@nestjs/common';
+import { Controller, Get, Post, Put, Body, Param, Query, UseGuards, Req, Version } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
 import { OrdersService } from './orders.service';
+import { InvoiceService } from './invoice.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 import type { AuthenticatedRequest } from '../auth/types/authenticated-request';
 
 @Controller('orders')
 export class OrdersController {
-  constructor(private readonly ordersService: OrdersService) {}
+  constructor(
+    private readonly ordersService: OrdersService,
+    private readonly invoiceService: InvoiceService,
+  ) {}
 
   @Post()
   @UseGuards(AuthGuard('access-token'))
@@ -35,13 +41,15 @@ export class OrdersController {
   }
 
   @Put(':id/status')
-  @UseGuards(AuthGuard('access-token'))
+  @UseGuards(AuthGuard('access-token'), RolesGuard)
+  @Roles('ADMIN')
   updateStatus(@Param('id') id: string, @Body() dto: UpdateOrderStatusDto) {
     return this.ordersService.updateStatus(id, dto);
   }
 
   @Get('event/:eventId')
-  @UseGuards(AuthGuard('access-token'))
+  @UseGuards(AuthGuard('access-token'), RolesGuard)
+  @Roles('ORGANIZER', 'ADMIN')
   findByEvent(
     @Param('eventId') eventId: string,
     @Query('page') page?: string,
@@ -51,5 +59,13 @@ export class OrdersController {
       page: page ? parseInt(page, 10) : undefined,
       limit: limit ? parseInt(limit, 10) : undefined,
     });
+  }
+
+  @Get(':id/invoice')
+  @Version('1')
+  @UseGuards(AuthGuard('access-token'))
+  async getInvoice(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
+    const invoice = await this.invoiceService.generateInvoice(id);
+    return invoice;
   }
 }

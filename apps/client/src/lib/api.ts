@@ -21,7 +21,6 @@ export type User = {
 
 export type AuthResponse = {
   accessToken: string;
-  refreshToken: string;
   user: User;
 };
 
@@ -40,6 +39,7 @@ export type LoginInput = {
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, {
     ...options,
+    credentials: 'include',
     headers: {
       "Content-Type": "application/json",
       ...options.headers,
@@ -63,24 +63,12 @@ async function refreshSession(): Promise<AuthResponse> {
   }
 
   refreshPromise = (async () => {
-    const refreshToken = sessionStorage.getItem("refreshToken");
-
-    if (!refreshToken) {
-      throw new Error("Refresh token bulunamadı.");
-    }
-
     try {
       const response = await request<AuthResponse>("/auth/refresh", {
         method: "POST",
-        body: JSON.stringify({
-          refreshToken,
-        }),
       });
 
       sessionStorage.setItem("accessToken", response.accessToken);
-
-      sessionStorage.setItem("refreshToken", response.refreshToken);
-
       sessionStorage.setItem("user", JSON.stringify(response.user));
 
       return response;
@@ -94,7 +82,6 @@ async function refreshSession(): Promise<AuthResponse> {
 
 function clearSession() {
   sessionStorage.removeItem("accessToken");
-  sessionStorage.removeItem("refreshToken");
   sessionStorage.removeItem("user");
 }
 
@@ -110,6 +97,7 @@ async function authenticatedRequest<T>(
 
   const response = await fetch(`${API_URL}${path}`, {
     ...options,
+    credentials: 'include',
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${accessToken}`,
@@ -132,6 +120,7 @@ async function authenticatedRequest<T>(
 
     const retryResponse = await fetch(`${API_URL}${path}`, {
       ...options,
+      credentials: 'include',
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${refreshed.accessToken}`,
@@ -162,9 +151,10 @@ export const authApi = {
   },
 
   login(input: LoginInput) {
-    return request<AuthResponse>("/auth/login", {
+    return request<{ accessToken: string; user: User }>("/auth/login", {
       method: "POST",
       body: JSON.stringify(input),
+      credentials: 'include',
     });
   },
 
@@ -172,21 +162,17 @@ export const authApi = {
     return authenticatedRequest<User>("/auth/me");
   },
 
-  refresh(refreshToken: string) {
-    return request<AuthResponse>("/auth/refresh", {
+  refresh() {
+    return request<{ accessToken: string; user: User }>("/auth/refresh", {
       method: "POST",
-      body: JSON.stringify({
-        refreshToken,
-      }),
+      credentials: 'include',
     });
   },
 
-  logout(refreshToken: string) {
+  logout() {
     return request<{ message: string }>("/auth/logout", {
       method: "POST",
-      body: JSON.stringify({
-        refreshToken,
-      }),
+      credentials: 'include',
     });
   },
 };
@@ -331,6 +317,12 @@ export const ordersApi = {
   },
 };
 
+export const venuesApi = {
+  findAll() {
+    return authenticatedRequest<Venue[]>("/venues");
+  },
+};
+
 export const couponsApi = {
   validate(code: string, eventId?: string) {
     const params = new URLSearchParams({ code });
@@ -350,6 +342,13 @@ export type OrganizerDashboard = {
   upcomingEvents: Event[];
 };
 
+export type OrganizerReports = {
+  totalOrders: number;
+  totalRevenue: number;
+  byEvent: { event: Event; orders: number; revenue: number }[];
+  byDate: { date: string; orders: number; revenue: number }[];
+};
+
 export const organizerApi = {
   getDashboard() {
     return authenticatedRequest<OrganizerDashboard>("/organizer/dashboard");
@@ -362,6 +361,27 @@ export const organizerApi = {
     if (status) params.set("status", status);
     const query = params.toString();
     return authenticatedRequest<EventListResponse>(`/organizer/events${query ? `?${query}` : ""}`);
+  },
+
+  getEventDetail(eventId: string) {
+    return authenticatedRequest<Event>(`/organizer/events/${eventId}`);
+  },
+
+  getEventOrders(eventId: string, page?: number, limit?: number, status?: string) {
+    const params = new URLSearchParams();
+    if (page) params.set("page", String(page));
+    if (limit) params.set("limit", String(limit));
+    if (status) params.set("status", status);
+    const query = params.toString();
+    return authenticatedRequest<OrderListResponse>(`/organizer/events/${eventId}/orders${query ? `?${query}` : ""}`);
+  },
+
+  getReports(startDate?: string, endDate?: string) {
+    const params = new URLSearchParams();
+    if (startDate) params.set("startDate", startDate);
+    if (endDate) params.set("endDate", endDate);
+    const query = params.toString();
+    return authenticatedRequest<OrganizerReports>(`/organizer/reports${query ? `?${query}` : ""}`);
   },
 };
 
@@ -391,5 +411,45 @@ export const adminApi = {
     if (search) params.set("search", search);
     const query = params.toString();
     return authenticatedRequest<{ users: User[]; total: number; page: number; limit: number; totalPages: number }>(`/admin/users${query ? `?${query}` : ""}`);
+  },
+
+  updateUser(id: string, data: { role?: string; isActive?: boolean }) {
+    return authenticatedRequest<User>(`/admin/users/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    });
+  },
+
+  getEvents(page?: number, limit?: number, status?: string, search?: string) {
+    const params = new URLSearchParams();
+    if (page) params.set("page", String(page));
+    if (limit) params.set("limit", String(limit));
+    if (status) params.set("status", status);
+    if (search) params.set("search", search);
+    const query = params.toString();
+    return authenticatedRequest<EventListResponse>(`/admin/events${query ? `?${query}` : ""}`);
+  },
+
+  updateEventStatus(id: string, status: string) {
+    return authenticatedRequest<Event>(`/admin/events/${id}/status`, {
+      method: "PUT",
+      body: JSON.stringify({ status }),
+    });
+  },
+
+  getPlugins() {
+    return authenticatedRequest<{ id: string; name: string; slug: string; type: string; isActive: boolean }[]>("/admin/plugins");
+  },
+
+  togglePlugin(id: string) {
+    return authenticatedRequest<{ id: string; isActive: boolean }>(`/admin/plugins/${id}/toggle`, { method: "POST" });
+  },
+
+  getReports(startDate?: string, endDate?: string) {
+    const params = new URLSearchParams();
+    if (startDate) params.set("startDate", startDate);
+    if (endDate) params.set("endDate", endDate);
+    const query = params.toString();
+    return authenticatedRequest<{ totalOrders: number; totalRevenue: number; newUsers: number; byEvent: { event: Event; orders: number; revenue: number }[] }>(`/admin/reports${query ? `?${query}` : ""}`);
   },
 };

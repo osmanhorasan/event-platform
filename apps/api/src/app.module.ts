@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, MiddlewareConsumer, NestModule } from '@nestjs/common';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { HealthModule } from './health/health.module';
@@ -16,6 +16,14 @@ import { CouponsModule } from './coupons/coupons.module';
 import { OrganizerModule } from './organizer/organizer.module';
 import { AdminModule } from './admin/admin.module';
 import { PluginCoreModule } from './plugins/core/plugin-core.module';
+import { LoggingMiddleware } from './common/middleware/logging.middleware';
+import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
+import { AppLoggerService } from './common/logger/app-logger.service';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { EmailModule } from './email/email.module';
+import { GdprModule } from './gdpr/gdpr.module';
+import { ScheduleModule } from '@nestjs/schedule';
+import { WebhooksModule } from './webhooks/webhooks.module';
 
 @Module({
   imports: [
@@ -24,6 +32,18 @@ import { PluginCoreModule } from './plugins/core/plugin-core.module';
       envFilePath: '.env',
       validate: (config) => envSchema.parse(config),
     }),
+    ThrottlerModule.forRoot([
+      {
+        name: 'global',
+        ttl: 60000,
+        limit: 60,
+      },
+      {
+        name: 'auth',
+        ttl: 60000,
+        limit: 5,
+      },
+    ]),
     PrismaModule,
     HealthModule,
     RedisModule,
@@ -37,8 +57,16 @@ import { PluginCoreModule } from './plugins/core/plugin-core.module';
     OrganizerModule,
     AdminModule,
     PluginCoreModule,
+    EmailModule,
+    GdprModule,
+    ScheduleModule.forRoot(),
+    WebhooksModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [AppService, AppLoggerService],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(RequestIdMiddleware, LoggingMiddleware).forRoutes('*');
+  }
+}

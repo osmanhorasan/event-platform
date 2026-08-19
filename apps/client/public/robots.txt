@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /dashboard/
+Disallow: /api/
+Disallow: /checkout/
+Disallow: /my-tickets/
+Disallow: /profile/
+Disallow: /settings/
+
+Sitemap: https://eventplatform.com/sitemap.xml

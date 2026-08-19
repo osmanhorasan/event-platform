@@ -21,7 +21,7 @@ export class EventsController {
   ) {
     return this.eventsService.findAll({
       categoryId,
-      status,
+      status: status ?? ('PUBLISHED' as EventStatus),
       featured: featured === 'true' ? true : featured === 'false' ? false : undefined,
       search,
       page: page ? parseInt(page, 10) : undefined,
@@ -31,7 +31,7 @@ export class EventsController {
 
   @Get(':idOrSlug')
   findOne(@Param('idOrSlug') idOrSlug: string) {
-    return this.eventsService.findOne(idOrSlug);
+    return this.eventsService.findOne(idOrSlug, 'PUBLISHED');
   }
 
   @Post()

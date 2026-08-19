@@ -5,5 +5,14 @@ export const envSchema = z.object({
   JWT_ACCESS_SECRET: z.string().min(10),
   JWT_REFRESH_SECRET: z.string().min(10),
   APP_URL: z.url(),
+
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().default(587),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  SMTP_FROM: z.string().optional(),
+
+  EMAIL_FROM_NAME: z.string().default('Event Platform'),
+  EMAIL_FROM_ADDRESS: z.string().email().optional(),
 });
 export type Env = z.infer<typeof envSchema>;

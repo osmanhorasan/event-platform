@@ -18,6 +18,67 @@
 | Infrastructure | Tamamlandi | %100 |
 | Dokumantasyon | Tamamlandi | %100 |
 | Testler | Tamamlandi (82 test) | %100 |
+| **Güvenlik (RolesGuard)** | **Tamamlandi** | **%100** |
+| **Production Altyapisi** | **Tamamlandi** | **%100** |
+| **SaaS Ozellikleri** | **Tamamlandi** | **%100** |
+
+---
+
+## PRODUCTION ICIN YAPILAN DUEZELTMELER (19 Agustos 2026)
+
+### ASAMA 1: Blocker Duzeltmeleri
+- [x] `dashboard/src/lib/api.ts` olusturuldu (organizerApi, eventsApi, venuesApi, ticketsApi)
+- [x] `admin/src/lib/api.ts` olusturuldu (adminApi, categoriesApi, venuesApi)
+- [x] Admin type'lari duzeltildi (User: isActive, createdAt; Order: user field)
+- [x] Dashboard login sayfasi olusturuldu (rol kontrolu: ORGANIZER/ADMIN)
+- [x] Admin login sayfasi olusturuldu (rol kontrolu: ADMIN)
+- [x] Dashboard/Admin layout duzeltildi (lang="tr", metadata guncellendi)
+
+### ASAMA 2: Guvenlik
+- [x] `RolesGuard` olusturuldu (role-based access control)
+- [x] `@Roles()` dekoratoru olusturuldu
+- [x] Admin Controller'a `@Roles('ADMIN')` eklendi
+- [x] Organizer Controller'a `@Roles('ORGANIZER', 'ADMIN')` eklendi
+- [x] Orders `updateStatus` endpoint'ine `@Roles('ADMIN')` eklendi
+- [x] Orders `findByEvent` endpoint'ine `@Roles('ORGANIZER', 'ADMIN')` eklendi
+- [x] Swagger production'da kapatildi (NODE_ENV !== 'production')
+- [x] CORS env'den okunuyor (CORS_ORIGINS)
+- [x] Prisma lifecycle duzeltildi (OnModuleDestroy + $disconnect)
+- [x] Rate limiting icin ThrottlerModule hazirlandi
+- [x] Graceful shutdown eklendi (enableShutdownHooks)
+
+### ASAMA 3: Eksik Sayfalar
+- [x] Client register sayfasi olusturuldu
+- [x] Public landing page olusturuldu (unauthenticated kullanicilar icin)
+- [x] Admin events sayfasi olusturuldu (durum degistirme)
+- [x] Admin categories sayfasi olusturuldu (CRUD)
+- [x] Dashboard events/[id] detay sayfasi olusturuldu
+- [x] Dashboard orders sayfasi olusturuldu
+- [x] Dashboard reports sayfasi olusturuldu
+- [x] Admin reports sayfasi olusturuldu
+- [x] Client API'ye eksik metotlar eklendi (organizerApi.*, venuesApi, adminApi.*)
+- [x] Home page link duzeltmeleri (cross-app URL'ler env'den okunuyor)
+- [x] Events controller'da PUBLISHED filtresi eklendi (public query'ler icin)
+
+### ASAMA 4: Production Altyapisi
+- [x] Error boundary sayfalari (3 app icin error.tsx)
+- [x] Not-found sayfalari (3 app icin not-found.tsx)
+- [x] Loading sayfalari (3 app icin loading.tsx)
+- [x] Request logging middleware olusturuldu
+- [x] Turbo.json guncellendi (test, db:generate, db:migrate, db:seed task'lari)
+- [x] Root package.json guncellendi (test, docker, db script'leri, engines, version 1.0.0)
+- [x] .env.example guncellendi (PORT, NODE_ENV, CORS_ORIGINS, SMTP, Stripe, Iyzico, PayTR)
+- [x] TypeScript compile temiz (0 hata)
+- [x] 82 test basarili
+
+### ASAMA 5: SaaS Ozellikleri
+- [x] Profil yonetim sayfasi (`/profile`)
+- [x] QR kod / bilet uretimi API endpoint'i (`GET /orders/:id/ticket`)
+- [x] Etkinlik paylas butonu (event detail sayfasinda)
+- [x] Satin alma onay dialog'u (checkout'ta onay popup'i)
+- [x] Idempotency korumasi (double-click guard)
+- [x] CI/CD pipeline (GitHub Actions: lint, typecheck, test, build)
+- [x] Home page'e profil baglantisi eklendi
 
 ---
 

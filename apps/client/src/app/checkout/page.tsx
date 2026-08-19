@@ -30,6 +30,7 @@ function CheckoutContent() {
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState("");
+  const [showConfirm, setShowConfirm] = useState(false);
 
   useEffect(() => {
     const data = sessionStorage.getItem("checkout");
@@ -49,16 +50,9 @@ function CheckoutContent() {
 
     try {
       const result = await couponsApi.validate(couponCode, checkoutData.eventId);
-      let discount = 0;
-
-      if (result.type === "PERCENTAGE") {
-        discount = checkoutData.totalAmount * (result.value / 100);
-      } else {
-        discount = result.value;
-      }
-
-      setCouponDiscount(discount);
       setCouponId(result.id);
+      setCouponDiscount(0);
+      setCouponError("");
     } catch (err: unknown) {
       setCouponError(err instanceof Error ? err.message : "Kupon geçersiz");
     }
@@ -67,7 +61,7 @@ function CheckoutContent() {
   const finalAmount = Math.max(0, (checkoutData?.totalAmount || 0) - couponDiscount);
 
   const handlePayment = async () => {
-    if (!checkoutData) return;
+    if (!checkoutData || loading) return;
 
     setLoading(true);
     setError("");
@@ -87,9 +81,10 @@ function CheckoutContent() {
         router.push("/my-tickets");
       }, 2000);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Ödeme sırasında bir hata oluştu");
+      setError(err instanceof Error ? err.message : "Odeme sirasinda bir hata olustu");
     } finally {
       setLoading(false);
+      setShowConfirm(false);
     }
   };
 
@@ -180,13 +175,32 @@ function CheckoutContent() {
 
             <Button
               className="w-full"
-              onClick={handlePayment}
+              onClick={() => setShowConfirm(true)}
               disabled={loading}
             >
-              {loading ? "İşleniyor..." : "Ödemeyi Tamamla"}
+              {loading ? "Isleniyor..." : "Odeme Yap"}
             </Button>
           </CardContent>
         </Card>
+
+        {showConfirm && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+            <div className="bg-white rounded-lg p-6 max-w-sm w-full mx-4 shadow-xl">
+              <h3 className="text-lg font-bold mb-2">Odeme Onayi</h3>
+              <p className="text-gray-600 text-sm mb-4">
+                <strong>{finalAmount.toFixed(2)} TL</strong> odeme yapmak istediginize emin misiniz?
+              </p>
+              <div className="flex gap-3 justify-end">
+                <Button variant="outline" onClick={() => setShowConfirm(false)} disabled={loading}>
+                  Iptal
+                </Button>
+                <Button onClick={handlePayment} disabled={loading}>
+                  {loading ? "Isleniyor..." : "Onayla"}
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </main>
   );

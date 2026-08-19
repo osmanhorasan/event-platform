@@ -1,10 +1,13 @@
 import { Controller, Get, Put, Post, Param, Query, Body, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
 import { AdminService } from './admin.service';
 import { UserRole, EventStatus } from '@prisma/client';
 
 @Controller('admin')
-@UseGuards(AuthGuard('access-token'))
+@UseGuards(AuthGuard('access-token'), RolesGuard)
+@Roles('ADMIN')
 export class AdminController {
   constructor(private readonly adminService: AdminService) {}
 

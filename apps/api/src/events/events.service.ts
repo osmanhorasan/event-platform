@@ -1,12 +1,22 @@
 import { Injectable, NotFoundException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { RedisService } from '../redis/redis.service';
 import { CreateEventDto } from './dto/create-event.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
 import { EventStatus } from '@prisma/client';
 
+const CACHE_TTL = {
+  EVENT_LIST: 60,
+  EVENT_DETAIL: 120,
+  CATEGORY_LIST: 300,
+};
+
 @Injectable()
 export class EventsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
+  ) {}
 
   async findAll(options?: {
     categoryId?: string;
@@ -18,7 +28,15 @@ export class EventsService {
   }) {
     const { categoryId, status, featured, search, page = 1, limit = 20 } = options || {};
 
+    const cacheKey = `events:list:${status || 'all'}:${categoryId || 'all'}:${featured || 'all'}:${search || 'none'}:${page}:${limit}`;
+
+    const cached = await this.redis.get(cacheKey);
+    if (cached) {
+      return JSON.parse(cached);
+    }
+
     const where: Record<string, unknown> = {};
+    where.deletedAt = null;
 
     if (categoryId) where.categoryId = categoryId;
     if (status) where.status = status;
@@ -52,18 +70,33 @@ export class EventsService {
       this.prisma.event.count({ where }),
     ]);
 
-    return {
+    const result = {
       events,
       total,
       page,
       limit,
       totalPages: Math.ceil(total / limit),
     };
+
+    await this.redis.setWithExpiry(cacheKey, JSON.stringify(result), CACHE_TTL.EVENT_LIST);
+
+    return result;
   }
 
-  async findOne(idOrSlug: string) {
+  async findOne(idOrSlug: string, statusFilter?: string) {
+    const cacheKey = `event:detail:${idOrSlug}:${statusFilter || 'any'}`;
+
+    const cached = await this.redis.get(cacheKey);
+    if (cached) {
+      return JSON.parse(cached);
+    }
+
+    const where: Record<string, unknown> = { OR: [{ id: idOrSlug }, { slug: idOrSlug }] };
+    if (statusFilter) {
+      where.status = statusFilter;
+    }
     const event = await this.prisma.event.findFirst({
-      where: { OR: [{ id: idOrSlug }, { slug: idOrSlug }] },
+      where,
       include: {
         category: true,
         venue: true,
@@ -82,6 +115,8 @@ export class EventsService {
       throw new NotFoundException('Event not found');
     }
 
+    await this.redis.setWithExpiry(cacheKey, JSON.stringify(event), CACHE_TTL.EVENT_DETAIL);
+
     return event;
   }
 
@@ -94,7 +129,7 @@ export class EventsService {
       throw new ConflictException('Event with this slug already exists');
     }
 
-    return this.prisma.event.create({
+    const event = await this.prisma.event.create({
       data: {
         ...dto,
         organizerId,
@@ -104,6 +139,10 @@ export class EventsService {
       },
       include: { category: true, venue: true },
     });
+
+    await this.invalidateEventCaches();
+
+    return event;
   }
 
   async update(id: string, dto: UpdateEventDto, userId: string, userRole: string) {
@@ -127,7 +166,7 @@ export class EventsService {
       }
     }
 
-    return this.prisma.event.update({
+    const updated = await this.prisma.event.update({
       where: { id },
       data: {
         ...dto,
@@ -137,6 +176,10 @@ export class EventsService {
       },
       include: { category: true, venue: true },
     });
+
+    await this.invalidateEventCaches(id);
+
+    return updated;
   }
 
   async updateStatus(id: string, status: EventStatus, userId: string, userRole: string) {
@@ -150,11 +193,15 @@ export class EventsService {
       throw new ForbiddenException('You can only update your own events');
     }
 
-    return this.prisma.event.update({
+    const updated = await this.prisma.event.update({
       where: { id },
       data: { status },
       include: { category: true, venue: true },
     });
+
+    await this.invalidateEventCaches(id);
+
+    return updated;
   }
 
   async remove(id: string, userId: string, userRole: string) {
@@ -175,6 +222,29 @@ export class EventsService {
       throw new ConflictException('Cannot delete event with associated orders');
     }
 
-    return this.prisma.event.delete({ where: { id } });
+    await this.prisma.event.update({
+      where: { id },
+      data: { deletedAt: new Date() },
+    });
+
+    await this.invalidateEventCaches(id);
+
+    return { message: 'Event deleted' };
+  }
+
+  private async invalidateEventCaches(eventId?: string) {
+    const keys = await this.redis.redis.keys('events:list:*');
+    if (keys.length > 0) {
+      await this.redis.redis.del(...keys);
+    }
+
+    const detailKeys = await this.redis.redis.keys('event:detail:*');
+    if (detailKeys.length > 0) {
+      await this.redis.redis.del(...detailKeys);
+    }
+
+    if (eventId) {
+      await this.redis.del(`event:detail:${eventId}:any`);
+    }
   }
 }

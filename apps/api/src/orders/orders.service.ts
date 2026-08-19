@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { EmailService } from '../email/email.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 import { OrderStatus } from '@prisma/client';
@@ -7,7 +8,10 @@ import { randomBytes } from 'node:crypto';
 
 @Injectable()
 export class OrdersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly email: EmailService,
+  ) {}
 
   private generateOrderNumber(): string {
     const timestamp = Date.now().toString(36).toUpperCase();
@@ -146,6 +150,24 @@ export class OrdersService {
 
       return newOrder;
     });
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { email: true, firstName: true },
+    });
+
+    if (user) {
+      this.email.sendOrderConfirmation(user.email, {
+        orderNumber: order.orderNumber,
+        eventTitle: order.event.title,
+        items: order.items.map((item) => ({
+          ticketType: item.ticketType.name,
+          quantity: item.quantity,
+          unitPrice: Number(item.unitPrice),
+        })),
+        totalAmount: Number(order.totalAmount),
+      }).catch(() => {});
+    }
 
     return order;
   }
