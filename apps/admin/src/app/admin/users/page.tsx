@@ -75,7 +75,7 @@ export default function UsersPage() {
       <div className="mx-auto max-w-7xl space-y-6">
         <div className="flex items-center justify-between">
           <h1 className="text-3xl font-bold">Kullanıcı Yönetimi</h1>
-          <Button variant="outline" onClick={() => router.push("/admin")}>Geri</Button>
+          <Button variant="outline" onClick={() => router.push("/")}>Geri</Button>
         </div>
 
         <Input

@@ -18,7 +18,7 @@ function EventCard({ event }: { event: Event }) {
   return (
     <Link href={`/events/${event.slug || event.id}`}>
       <Card className="cursor-pointer transition-shadow hover:shadow-md">
-        <div className="aspect-video w-full rounded-t-xl bg-gray-200 dark:bg-gray-700">
+        <div className="relative aspect-video w-full rounded-t-xl bg-gray-200 dark:bg-gray-700">
           {event.imageUrl ? (
             <Image
               src={event.imageUrl}

@@ -10,12 +10,19 @@ import {
   ThemeToggle,
 } from "@repo/ui";
 
-import { ProtectedRoute } from "@/components/auth/protected-route";
 import { useAuth } from "@/providers/auth-provider";
 import PublicLanding from "./landing";
 
 function HomeContent() {
-  const { user, logout } = useAuth();
+  const { user, logout, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <main className="flex min-h-screen items-center justify-center">
+        <p className="text-gray-500">Yükleniyor...</p>
+      </main>
+    );
+  }
 
   if (!user) {
     return <PublicLanding />;
@@ -103,9 +110,5 @@ function HomeContent() {
 }
 
 export default function Home() {
-  return (
-    <ProtectedRoute>
-      <HomeContent />
-    </ProtectedRoute>
-  );
+  return <HomeContent />;
 }

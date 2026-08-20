@@ -15,7 +15,7 @@
 | **Pazar** | Türkiye etkinlik biletleme (~₺5-8M/yıl GMV potansiyeli) |
 | **Model** | SaaS (abonelik + işlem komisyonu) |
 | **Teknoloji** | NestJS + Next.js 15 + PostgreSQL + Redis |
-| **Durum** | MVP core complete (10/10 faz), production-ready altyapı |
+| **Durum** | MVP core complete; P0 production blockers addressed 20 Aug 2026 (payments, authz, landing, deploy paths). Remaining: plugin hooks, shared SDK, real metrics |
 
 ---
 
@@ -26,11 +26,11 @@
 |-------|----------|
 | **Event Management** | CRUD, draft/publish, featured, kategoriler, venue, bilet tipleri |
 | **Ticketing** | Çoklu bilet tipi, fiyat/kapasite, satış takibi, QR bilet |
-| **Orders & Payments** | Sepet, kupon, sipariş yönetimi, fatura altyapısı |
-| **User System** | JWT auth, httpOnly cookie, 2FA-ready, hesap kilitleme, GDPR |
-| **Organizer Dashboard** | Etkinlik CRUD, satış raporları, katılımcı listesi |
-| **Admin Panel** | Kullanıcı/etkinlik onayı, sistem yönetimi |
-| **Email & Notifications** | 5 template, SMTP-ready, queue altyapısı |
+| **Orders & Payments** | Sepet, kupon, sipariş; **PaymentsModule (Iyzico/Stripe)** resmi yol |
+| **User System** | JWT auth, httpOnly cookie, hesap kilitleme, GDPR |
+| **Organizer Dashboard** | Etkinlik CRUD, bilet tipi UI, satış raporları |
+| **Admin Panel** | Kullanıcı/etkinlik onayı, plugin DB toggle + runtime activate |
+| **Email & Notifications** | Templates, SMTP-ready |
 
 ### Technical Differentiators
 - **Security-first:** httpOnly cookies, rate limiting, account lockout, argon2 hash

@@ -1,17 +1,38 @@
-import { Injectable, BadRequestException, InternalServerErrorException } from '@nestjs/common';
+import { Injectable, BadRequestException, InternalServerErrorException, Logger } from '@nestjs/common';
 import * as Iyzipay from 'iyzipay';
 import { ConfigService } from '@nestjs/config';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 
 @Injectable()
 export class IyzicoService {
-  private readonly client: Iyzipay;
+  private readonly logger = new Logger(IyzicoService.name);
+  private readonly client: Iyzipay | null = null;
+  private readonly secretKey: string | null = null;
 
   constructor(private readonly config: ConfigService) {
-    this.client = new Iyzipay({
-      apiKey: this.config.getOrThrow<string>('IYZICO_API_KEY'),
-      secretKey: this.config.getOrThrow<string>('IYZICO_SECRET_KEY'),
-      uri: this.config.get<string>('IYZICO_BASE_URL') || 'https://sandbox-api.iyzipay.com',
-    });
+    const apiKey = this.config.get<string>('IYZICO_API_KEY');
+    const secretKey = this.config.get<string>('IYZICO_SECRET_KEY');
+    if (apiKey && secretKey) {
+      this.secretKey = secretKey;
+      this.client = new Iyzipay({
+        apiKey,
+        secretKey,
+        uri: this.config.get<string>('IYZICO_BASE_URL') || 'https://sandbox-api.iyzipay.com',
+      });
+    } else {
+      this.logger.warn('Iyzico credentials not configured — provider disabled');
+    }
+  }
+
+  isConfigured(): boolean {
+    return this.client !== null;
+  }
+
+  private assertClient(): Iyzipay {
+    if (!this.client) {
+      throw new BadRequestException('Iyzico is not configured');
+    }
+    return this.client;
   }
 
   async createPayment(data: {
@@ -57,6 +78,7 @@ export class IyzicoService {
     locale?: string;
     conversationId?: string;
   }) {
+    const client = this.assertClient();
     const request = {
       locale: data.locale || 'tr',
       conversationId: data.conversationId || data.orderId,
@@ -102,7 +124,7 @@ export class IyzicoService {
     };
 
     return new Promise((resolve, reject) => {
-      this.client.checkoutFormInitialize.create(request, (err: any, result: any) => {
+      client.checkoutFormInitialize.create(request, (err: any, result: any) => {
         if (err) {
           reject(new InternalServerErrorException('Iyzico payment init failed: ' + JSON.stringify(err)));
         } else if (result.status === 'failure') {
@@ -119,8 +141,9 @@ export class IyzicoService {
   }
 
   async retrievePayment(token: string) {
+    const client = this.assertClient();
     return new Promise((resolve, reject) => {
-      this.client.checkoutForm.retrieve({ locale: 'tr', conversationId: token, token }, (err: any, result: any) => {
+      client.checkoutForm.retrieve({ locale: 'tr', conversationId: token, token }, (err: any, result: any) => {
         if (err) {
           reject(new InternalServerErrorException('Iyzico retrieve failed: ' + JSON.stringify(err)));
         } else if (result.status === 'failure') {
@@ -141,8 +164,9 @@ export class IyzicoService {
   }
 
   async refundPayment(paymentId: string, amount: number, reason: string) {
+    const client = this.assertClient();
     return new Promise((resolve, reject) => {
-      this.client.refund.create(
+      client.refund.create(
         {
           locale: 'tr',
           conversationId: `refund-${paymentId}-${Date.now()}`,
@@ -163,18 +187,25 @@ export class IyzicoService {
               price: result.price,
             });
           }
-        }
+        },
       );
     });
   }
 
   verifyCallbackSignature(payload: string, signature: string): boolean {
-    const crypto = require('crypto');
-    const secretKey = this.config.getOrThrow<string>('IYZICO_SECRET_KEY');
-    const expectedSignature = crypto
-      .createHmac('sha256', secretKey)
-      .update(payload)
-      .digest('base64');
-    return crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expectedSignature));
+    if (!this.secretKey || !signature) {
+      return false;
+    }
+    try {
+      const expectedSignature = createHmac('sha256', this.secretKey).update(payload).digest('base64');
+      const a = Buffer.from(signature);
+      const b = Buffer.from(expectedSignature);
+      if (a.length !== b.length) {
+        return false;
+      }
+      return timingSafeEqual(a, b);
+    } catch {
+      return false;
+    }
   }
 }

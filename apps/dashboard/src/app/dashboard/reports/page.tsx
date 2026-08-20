@@ -43,15 +43,15 @@ export default function ReportsPage() {
     );
   }
 
+  const byEvent = reports?.byEvent || [];
+  const byDate = (reports?.byDate || []) as RevenueDataPoint[];
+
   const stats = {
-    totalEvents: 0,
-    publishedEvents: 0,
+    totalEvents: byEvent.length,
+    publishedEvents: byEvent.length,
     totalOrders: reports?.totalOrders || 0,
     totalRevenue: reports?.totalRevenue || 0,
   };
-
-  const byEvent = reports?.byEvent || [];
-  const byDate = (reports?.byDate || []) as RevenueDataPoint[];
 
   return (
     <DashboardLayout>
@@ -147,8 +147,27 @@ export default function ReportsPage() {
               {byDate.length === 0 ? (
                 <p className="text-gray-500 text-center py-8">Veri yok</p>
               ) : (
-                <div className="h-80">
-                  <canvas id="revenueChart"></canvas>
+                <div className="space-y-2 max-h-80 overflow-y-auto">
+                  {byDate.map((point) => {
+                    const maxRevenue = Math.max(...byDate.map((d) => d.revenue), 1);
+                    const width = Math.max(4, Math.round((point.revenue / maxRevenue) * 100));
+                    return (
+                      <div key={point.date} className="space-y-1">
+                        <div className="flex justify-between text-xs text-gray-500">
+                          <span>{point.date}</span>
+                          <span>
+                            {point.revenue.toLocaleString("tr-TR")} TL · {point.orders} sipariş
+                          </span>
+                        </div>
+                        <div className="h-2 rounded bg-gray-100 dark:bg-gray-800">
+                          <div
+                            className="h-2 rounded bg-blue-600"
+                            style={{ width: `${width}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </CardContent>

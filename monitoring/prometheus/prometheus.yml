@@ -2,17 +2,11 @@ global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
+# NOTE: /health/ready is liveness/readiness JSON, not Prometheus metrics.
+# Replace metrics_path when a real /metrics endpoint exists.
 scrape_configs:
-  - job_name: 'api'
+  - job_name: 'api-health'
     static_configs:
       - targets: ['api:4000']
     metrics_path: '/api/v1/health/ready'
     scrape_interval: 30s
-
-  - job_name: 'redis'
-    static_configs:
-      - targets: ['redis:6379']
-
-  - job_name: 'postgres'
-    static_configs:
-      - targets: ['postgres:5432']

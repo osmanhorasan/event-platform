@@ -32,6 +32,11 @@ export class PluginManager implements OnModuleInit {
       'payment-stripe',
       'payment-iyzico',
       'payment-paytr',
+      'email-smtp',
+      'sms-netgsm',
+      'sms-twilio',
+      'seatmap-basic',
+      'seatmap-venue',
     ];
 
     for (const slug of pluginDirs) {

@@ -75,7 +75,7 @@ export default function PluginsPage() {
       <div className="mx-auto max-w-7xl space-y-6">
         <div className="flex items-center justify-between">
           <h1 className="text-3xl font-bold">Plugin Yönetimi</h1>
-          <Button variant="outline" onClick={() => router.push("/admin")}>Geri</Button>
+          <Button variant="outline" onClick={() => router.push("/")}>Geri</Button>
         </div>
 
         {loading ? (
@@ -97,20 +97,21 @@ export default function PluginsPage() {
                     <span className="text-xs text-gray-400">v{plugin.version}</span>
                   </div>
                   <p className="text-sm text-gray-500">{plugin.description}</p>
-                  <p className="text-xs text-gray-400">Slug: {plugin.slug}</p>
+                  <p className="text-xs text-gray-400">
+                    Slug: {plugin.slug} · DB kayıt durumu (runtime ödeme PaymentsModule üzerinden)
+                  </p>
                 </div>
                 <div className="flex items-center gap-3">
                   <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                     plugin.isActive ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-600"
                   }`}>
-                    {plugin.isActive ? "Aktif" : "Pasif"}
+                    {plugin.isActive ? "Kayıtta aktif" : "Kayıtta pasif"}
                   </span>
                   <Button
                     variant="outline"
-                    size="sm"
                     onClick={() => handleToggle(plugin.id)}
                   >
-                    {plugin.isActive ? "Devre Dışı Bırak" : "Etkinleştir"}
+                    {plugin.isActive ? "Pasife al" : "Aktife al"}
                   </Button>
                 </div>
               </div>

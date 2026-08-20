@@ -2,128 +2,44 @@
 
 ## Genel Bakış
 
-Event Platform, plugin tabanlı ödeme sistemi kullanır. Her ödeme sağlayıcısı ayrı bir plugin olarak entegre edilir.
+**Resmi ödeme yolu:** NestJS `PaymentsModule` (`apps/api/src/payments/`) — Iyzico ve Stripe.
 
-## Mevcut Ödeme Plugin'leri
+Plugin klasöründeki `payment-*` paketleri keşfedilebilir stub'lardır; sipariş lifecycle'ına bağlı değildir.
+Canlı ödeme için env anahtarlarını ayarlayıp client checkout üzerinden `POST /api/v1/payments/initiate` kullanın.
 
-### 1. Mock Payment (Test)
+## Akış
 
-Test amaçlı ödeme. Gerçek ödeme yapmaz.
+1. Client `POST /orders` ile PENDING sipariş oluşturur (stok soft-hold).
+2. Client `POST /payments/initiate` ile provider seçer (`iyzico` | `stripe`).
+3. Başarılı ödeme → `OrdersService.confirmPayment` → `sold++` + onay e-postası.
+4. Başarısız / timeout (30 dk cron) → `cancelPayment` / cleanup → kupon hold serbest.
 
-**Kullanım:**
-```typescript
-// Varsayılan olarak aktif
-// Siparişler otomatik onaylanır
-```
+## Ortam değişkenleri
 
-**Ayarlari:**
-| Ayar | Açıklama | Varsayılan |
-|------|----------|------------|
-| autoConfirm | Otomatik onay | true |
+| Değişken | Açıklama |
+|----------|---------|
+| `IYZICO_API_KEY` / `IYZICO_SECRET_KEY` | Iyzico (opsiyonel) |
+| `IYZICO_BASE_URL` | Varsayılan sandbox |
+| `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | Stripe (opsiyonel) |
+| `API_PUBLIC_URL` | Callback URL tabanı (örn. `http://localhost:4000`) |
+| `CLIENT_URL` | Success/cancel redirect (örn. `http://localhost:3000`) |
 
-### 2. Stripe
+## Endpoint'ler
 
-Uluslararası ödeme sistemi.
+| Method | Path | Not |
+|--------|------|-----|
+| GET | `/api/v1/payments/providers` | Yapılandırılmış provider listesi |
+| POST | `/api/v1/payments/initiate` | JWT; `orderId`, `provider`, `buyer` |
+| GET | `/api/v1/payments/callback/iyzico` | Iyzico 3DS dönüşü |
+| POST | `/api/v1/payments/webhook/stripe` | Raw body + imza doğrulama |
+| POST | `/api/v1/payments/refund` | ADMIN only |
 
-**Kurulum:**
-1. Stripe hesabından API anahtarlarını alın
-2. Admin panelinden `payment-stripe` plugin'ini etkinleştirin
-3. Ayarları girin:
+Legacy stub: `POST /api/v1/webhooks/stripe|iyzico` → 308 yönlendirme mesajı.
 
-| Ayar | Açıklama |
-|------|----------|
-| apiKey | Stripe gizli anahtarı (sk_...) |
-| publishableKey | Stripe açık anahtarı (pk_...) |
-| webhookSecret | Webhook gizli anahtarı (whsec_...) |
-| currency | Para birimi (TRY, USD, EUR) |
+## Buyer alanları
 
-**Webhook URL:** `http://api:4000/api/v1/payments/stripe/webhook`
+`identityNumber`, `address`, `city` zorunlu (Iyzico gereksinimleri). Hardcoded TC kullanılmaz.
 
-### 3. Iyzico
+## Plugin stub'ları
 
-Yerli ödeme sistemi (3D Secure destekli).
-
-**Kurulum:**
-1. Iyzico hesabından API bilgilerini alın
-2. Admin panelinden `payment-iyzico` plugin'ini etkinleştirin
-3. Ayarları girin:
-
-| Ayar | Açıklama |
-|------|----------|
-| apiKey | Iyzico API anahtarı |
-| secretKey | Iyzico gizli anahtarı |
-| merchantId | İşyeri numarası |
-| callbackUrl | 3D Secure callback URL |
-
-### 4. PayTR
-
-Yerli ödeme sistemi (iframe destekli).
-
-**Kurulum:**
-1. PayTR hesabından API bilgilerini alın
-2. Admin panelinden `payment-paytr` plugin'ini etkinleştirin
-3. Ayarları girin:
-
-| Ayar | Açıklama |
-|------|----------|
-| merchantKey | İşyeri anahtarı |
-| merchantSalt | İşyeri tuzu |
-| merchantId | İşyeri numarası |
-| successUrl | Başarı URL |
-| failUrl | Hata URL |
-| callbackUrl | Callback URL |
-
-## Ödeme Akışı
-
-```
-1. Kullanıcı bilet seçer → /checkout
-2. Sipariş oluşturulur → POST /api/v1/orders
-3. Plugin onOrderCreate hook'u çalışır
-4. Ödeme sayfasına yönlendirme (veya iframe)
-5. Kullanıcı ödemeyi tamamlar
-6. Webhook/callback ile bildirim
-7. Sipariş onaylanır → CONFIRMED
-8. Bildirim gönderilir (SMS/e-posta)
-```
-
-## Sipariş Durumları
-
-```
-PENDING → CONFIRMED → (REFUNDED)
-    ↓
-CANCELLED
-```
-
-- **PENDING**: Ödeme bekleniyor
-- **CONFIRMED**: Ödeme alındı, biletler aktif
-- **CANCELLED**: İptal edildi, biletler iade
-- **REFUNDED**: Ödeme iade edildi
-
-## Webhook İşleme
-
-Stripe webhook örneği:
-
-```typescript
-// POST /api/v1/payments/stripe/webhook
-@app.post('payments/stripe/webhook')
-async handleStripeWebhook(@Body() payload: any, @Headers('stripe-signature') signature: string) {
-  const event = stripe.webhooks.constructEvent(payload, signature, webhookSecret);
-  
-  switch (event.type) {
-    case 'payment_intent.succeeded':
-      await this.ordersService.confirmPayment(event.data.object.id);
-      break;
-    case 'payment_intent.payment_failed':
-      await this.ordersService.cancelOrder(event.data.object.metadata.orderId);
-      break;
-  }
-}
-```
-
-## Hata Yönetimi
-
-Ödeme hatalarında:
-1. Kullanıcıya hata mesajı gösterilir
-2. Sipariş durumu `CANCELLED` olarak güncellenir
-3. Biletler serbest bırakılır
-4. Kupon kullanımı geri alınır (varsa)
+`plugins/payment-*` admin panelinde DB kayıt durumu olarak görünebilir; gerçek tahsilat PaymentsModule üzerinden yapılır.

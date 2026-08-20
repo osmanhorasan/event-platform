@@ -131,7 +131,7 @@ export type OrganizerReports = {
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, {
     ...options,
-    credentials: 'include',
+    credentials: "include",
     headers: { "Content-Type": "application/json", ...options.headers },
   });
   const body = (await response.json()) as ApiResponse<T>;
@@ -141,21 +141,54 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return body.data;
 }
 
+let refreshPromise: Promise<{ accessToken: string; user: User }> | null = null;
+
+async function refreshSession(): Promise<{ accessToken: string; user: User }> {
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = (async () => {
+    try {
+      const data = await request<{ accessToken: string; user: User }>("/auth/refresh", {
+        method: "POST",
+      });
+      sessionStorage.setItem("accessToken", data.accessToken);
+      sessionStorage.setItem("user", JSON.stringify(data.user));
+      return data;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+  return refreshPromise;
+}
+
 async function authenticatedRequest<T>(
   path: string,
   options: RequestInit = {},
+  retried = false,
 ): Promise<T> {
   const accessToken = sessionStorage.getItem("accessToken");
   if (!accessToken) throw new Error("Oturum bulunamadi.");
   const response = await fetch(`${API_URL}${path}`, {
     ...options,
-    credentials: 'include',
+    credentials: "include",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${accessToken}`,
       ...options.headers,
     },
   });
+
+  if (response.status === 401 && !retried) {
+    try {
+      await refreshSession();
+      return authenticatedRequest<T>(path, options, true);
+    } catch {
+      sessionStorage.removeItem("accessToken");
+      sessionStorage.removeItem("user");
+      window.location.href = "/login";
+      throw new Error("Oturum sureci doldu.");
+    }
+  }
+
   const body = (await response.json()) as ApiResponse<T>;
   if (response.status === 401) {
     sessionStorage.removeItem("accessToken");
@@ -167,6 +200,42 @@ async function authenticatedRequest<T>(
     throw new Error(body.error?.message ?? "Bir hata olustu.");
   }
   return body.data;
+}
+
+export async function downloadOrderTicket(
+  orderId: string,
+  orderNumber: string,
+  format: "pdf" | "html" = "pdf",
+) {
+  const accessToken = sessionStorage.getItem("accessToken");
+  if (!accessToken) throw new Error("Oturum bulunamadi.");
+
+  let token = accessToken;
+  let response = await fetch(`${API_URL}/orders/${orderId}/ticket?format=${format}`, {
+    credentials: "include",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+
+  if (response.status === 401) {
+    const refreshed = await refreshSession();
+    token = refreshed.accessToken;
+    response = await fetch(`${API_URL}/orders/${orderId}/ticket?format=${format}`, {
+      credentials: "include",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  }
+
+  if (!response.ok) {
+    throw new Error("Bilet indirilemedi");
+  }
+
+  const blob = await response.blob();
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `bilet-${orderNumber}.${format}`;
+  a.click();
+  window.URL.revokeObjectURL(url);
 }
 
 export const organizerApi = {
@@ -190,15 +259,21 @@ export const organizerApi = {
     if (limit) params.set("limit", String(limit));
     if (status) params.set("status", status);
     const query = params.toString();
-    return authenticatedRequest<OrderListResponse>(`/organizer/events/${eventId}/orders${query ? `?${query}` : ""}`);
+    return authenticatedRequest<OrderListResponse>(
+      `/organizer/events/${eventId}/orders${query ? `?${query}` : ""}`,
+    );
   },
-  getAllOrders(page?: number, limit?: number, status?: string) {
+  getAllOrders(page?: number, limit?: number, status?: string, search?: string) {
     const params = new URLSearchParams();
     if (page) params.set("page", String(page));
     if (limit) params.set("limit", String(limit));
     if (status) params.set("status", status);
+    if (search) params.set("search", search);
     const query = params.toString();
     return authenticatedRequest<OrderListResponse>(`/organizer/orders${query ? `?${query}` : ""}`);
+  },
+  getOrder(orderId: string) {
+    return authenticatedRequest<Order>(`/organizer/orders/${orderId}`);
   },
   getReports(startDate?: string, endDate?: string) {
     const params = new URLSearchParams();
@@ -210,7 +285,14 @@ export const organizerApi = {
 };
 
 export const eventsApi = {
-  create(input: { title: string; slug: string; description?: string; date: string; categoryId: string; venueId?: string }) {
+  create(input: {
+    title: string;
+    slug: string;
+    description?: string;
+    date: string;
+    categoryId: string;
+    venueId?: string;
+  }) {
     return authenticatedRequest<Event>("/events", {
       method: "POST",
       body: JSON.stringify(input),
@@ -241,7 +323,7 @@ export const venuesApi = {
 
 export const categoriesApi = {
   findAll() {
-    return authenticatedRequest<Category[]>("/categories");
+    return request<Category[]>("/categories");
   },
 };
 
@@ -249,7 +331,16 @@ export const ticketsApi = {
   findByEvent(eventId: string) {
     return authenticatedRequest<TicketType[]>(`/events/${eventId}/tickets`);
   },
-  create(eventId: string, input: { name: string; price: number; quantity: number; minPerOrder?: number; maxPerOrder?: number }) {
+  create(
+    eventId: string,
+    input: {
+      name: string;
+      price: number;
+      quantity: number;
+      minPerOrder?: number;
+      maxPerOrder?: number;
+    },
+  ) {
     return authenticatedRequest<TicketType>(`/events/${eventId}/tickets`, {
       method: "POST",
       body: JSON.stringify(input),
@@ -263,5 +354,11 @@ export const ticketsApi = {
   },
   remove(id: string) {
     return authenticatedRequest<void>(`/tickets/${id}`, { method: "DELETE" });
+  },
+};
+
+export const authApi = {
+  me() {
+    return authenticatedRequest<User>("/auth/me");
   },
 };

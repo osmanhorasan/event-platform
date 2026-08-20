@@ -1,4 +1,5 @@
 import { Module, MiddlewareConsumer, NestModule } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { HealthModule } from './health/health.module';
@@ -19,7 +20,7 @@ import { PluginCoreModule } from './plugins/core/plugin-core.module';
 import { LoggingMiddleware } from './common/middleware/logging.middleware';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { AppLoggerService } from './common/logger/app-logger.service';
-import { ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { EmailModule } from './email/email.module';
 import { GdprModule } from './gdpr/gdpr.module';
 import { ScheduleModule } from '@nestjs/schedule';
@@ -35,14 +36,9 @@ import { PaymentsModule } from './payments/payments.module';
     }),
     ThrottlerModule.forRoot([
       {
-        name: 'global',
+        name: 'default',
         ttl: 60000,
         limit: 60,
-      },
-      {
-        name: 'auth',
-        ttl: 60000,
-        limit: 5,
       },
     ]),
     PrismaModule,
@@ -65,7 +61,14 @@ import { PaymentsModule } from './payments/payments.module';
     PaymentsModule,
   ],
   controllers: [AppController],
-  providers: [AppService, AppLoggerService],
+  providers: [
+    AppService,
+    AppLoggerService,
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    },
+  ],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle, Input, Button } from "@repo/ui";
-import { organizerApi, eventsApi, categoriesApi, venuesApi, type Category, type Venue, type Event } from "@/lib/api";
+import { organizerApi, eventsApi, categoriesApi, venuesApi, ticketsApi, type Category, type Venue, type TicketType } from "@/lib/api";
 import { DashboardLayout } from "@/components/DashboardLayout";
 
 export default function EditEventPage() {
@@ -12,9 +12,18 @@ export default function EditEventPage() {
   const eventId = params.id as string;
   const [categories, setCategories] = useState<Category[]>([]);
   const [venues, setVenues] = useState<Venue[]>([]);
+  const [tickets, setTickets] = useState<TicketType[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [ticketForm, setTicketForm] = useState({
+    name: "",
+    price: "",
+    quantity: "",
+    minPerOrder: "1",
+    maxPerOrder: "10",
+  });
+  const [ticketSaving, setTicketSaving] = useState(false);
 
   const [form, setForm] = useState({
     title: "",
@@ -36,10 +45,11 @@ export default function EditEventPage() {
       if (!token) { router.push("/login"); return; }
 
       try {
-        const [event, cats, vens] = await Promise.all([
+        const [event, cats, vens, ticketList] = await Promise.all([
           organizerApi.getEventDetail(eventId),
           categoriesApi.findAll(),
           venuesApi.findAll(),
+          ticketsApi.findByEvent(eventId).catch(() => [] as TicketType[]),
         ]);
         setForm({
           title: event.title,
@@ -56,12 +66,49 @@ export default function EditEventPage() {
         });
         setCategories(cats);
         setVenues(vens);
+        setTickets(ticketList.length ? ticketList : event.ticketTypes || []);
       } catch {
         router.push("/dashboard/events");
       }
     };
     load();
   }, [eventId, router]);
+
+  const reloadTickets = async () => {
+    const list = await ticketsApi.findByEvent(eventId);
+    setTickets(list);
+  };
+
+  const handleAddTicket = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTicketSaving(true);
+    setError("");
+    try {
+      await ticketsApi.create(eventId, {
+        name: ticketForm.name,
+        price: Number(ticketForm.price),
+        quantity: Number(ticketForm.quantity),
+        minPerOrder: Number(ticketForm.minPerOrder) || 1,
+        maxPerOrder: Number(ticketForm.maxPerOrder) || 10,
+      });
+      setTicketForm({ name: "", price: "", quantity: "", minPerOrder: "1", maxPerOrder: "10" });
+      await reloadTickets();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Bilet tipi eklenemedi");
+    } finally {
+      setTicketSaving(false);
+    }
+  };
+
+  const handleDeleteTicket = async (id: string) => {
+    if (!confirm("Bu bilet tipini silmek istiyor musunuz?")) return;
+    try {
+      await ticketsApi.remove(id);
+      await reloadTickets();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Bilet tipi silinemedi");
+    }
+  };
 
   const generateSlug = (title: string) => {
     return title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -240,6 +287,63 @@ export default function EditEventPage() {
                   İptal
                 </Button>
               </div>
+            </form>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Bilet Tipleri</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {tickets.length === 0 ? (
+              <p className="text-sm text-gray-500">Henüz bilet tipi yok. Satış için en az bir tip ekleyin.</p>
+            ) : (
+              <ul className="space-y-2">
+                {tickets.map((t) => (
+                  <li key={t.id} className="flex items-center justify-between rounded border px-3 py-2 text-sm">
+                    <span>
+                      {t.name} — {Number(t.price).toFixed(2)} ₺ · {t.sold}/{t.quantity} satıldı
+                    </span>
+                    <Button type="button" variant="outline" onClick={() => handleDeleteTicket(t.id)}>
+                      Sil
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <form onSubmit={handleAddTicket} className="grid grid-cols-1 gap-3 sm:grid-cols-2 border-t pt-4">
+              <Input
+                placeholder="Bilet adı"
+                value={ticketForm.name}
+                onChange={(e) => setTicketForm((p) => ({ ...p, name: e.target.value }))}
+                required
+              />
+              <Input
+                type="number"
+                step="0.01"
+                placeholder="Fiyat"
+                value={ticketForm.price}
+                onChange={(e) => setTicketForm((p) => ({ ...p, price: e.target.value }))}
+                required
+              />
+              <Input
+                type="number"
+                placeholder="Adet"
+                value={ticketForm.quantity}
+                onChange={(e) => setTicketForm((p) => ({ ...p, quantity: e.target.value }))}
+                required
+              />
+              <Input
+                type="number"
+                placeholder="Max / sipariş"
+                value={ticketForm.maxPerOrder}
+                onChange={(e) => setTicketForm((p) => ({ ...p, maxPerOrder: e.target.value }))}
+              />
+              <Button type="submit" disabled={ticketSaving} className="sm:col-span-2">
+                {ticketSaving ? "Ekleniyor..." : "Bilet Tipi Ekle"}
+              </Button>
             </form>
           </CardContent>
         </Card>

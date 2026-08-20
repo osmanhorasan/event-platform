@@ -1,4 +1,14 @@
-import { Controller, Get, Post, Put, Body, Param, Query, UseGuards, Req, Version } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Body,
+  Param,
+  Query,
+  UseGuards,
+  Req,
+} from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -34,19 +44,6 @@ export class OrdersController {
     });
   }
 
-  @Get(':id')
-  @UseGuards(AuthGuard('access-token'))
-  findOne(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
-    return this.ordersService.findOne(id, req.user.id);
-  }
-
-  @Put(':id/status')
-  @UseGuards(AuthGuard('access-token'), RolesGuard)
-  @Roles('ADMIN')
-  updateStatus(@Param('id') id: string, @Body() dto: UpdateOrderStatusDto) {
-    return this.ordersService.updateStatus(id, dto);
-  }
-
   @Get('event/:eventId')
   @UseGuards(AuthGuard('access-token'), RolesGuard)
   @Roles('ORGANIZER', 'ADMIN')
@@ -62,10 +59,24 @@ export class OrdersController {
   }
 
   @Get(':id/invoice')
-  @Version('1')
   @UseGuards(AuthGuard('access-token'))
   async getInvoice(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
-    const invoice = await this.invoiceService.generateInvoice(id);
-    return invoice;
+    return this.invoiceService.generateInvoice(id, {
+      userId: req.user.id,
+      role: req.user.role,
+    });
+  }
+
+  @Get(':id')
+  @UseGuards(AuthGuard('access-token'))
+  findOne(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
+    return this.ordersService.findOne(id, req.user.id);
+  }
+
+  @Put(':id/status')
+  @UseGuards(AuthGuard('access-token'), RolesGuard)
+  @Roles('ADMIN')
+  updateStatus(@Param('id') id: string, @Body() dto: UpdateOrderStatusDto) {
+    return this.ordersService.updateStatus(id, dto);
   }
 }

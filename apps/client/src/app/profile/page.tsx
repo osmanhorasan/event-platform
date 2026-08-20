@@ -2,26 +2,26 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { ProtectedRoute } from "@/components/auth/protected-route";
+import { useAuth } from "@/providers/auth-provider";
 
-export default function ProfilePage() {
+function ProfileContent() {
   const router = useRouter();
-  const [user, setUser] = useState<{ id: string; email: string; firstName: string; lastName: string; role: string } | null>(null);
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
+  const { user: authUser, refreshUser } = useAuth();
+  const [user, setUser] = useState(authUser);
+  const [firstName, setFirstName] = useState(authUser?.firstName || "");
+  const [lastName, setLastName] = useState(authUser?.lastName || "");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    const stored = sessionStorage.getItem("user");
-    if (!stored) { router.push("/login"); return; }
-    const parsed = JSON.parse(stored);
-    setUser(parsed);
-    setFirstName(parsed.firstName);
-    setLastName(parsed.lastName);
-  }, []);
+    if (authUser) {
+      setUser(authUser);
+      setFirstName(authUser.firstName);
+      setLastName(authUser.lastName);
+    }
+  }, [authUser]);
 
   async function handleProfileUpdate(e: React.FormEvent) {
     e.preventDefault();
@@ -38,56 +38,74 @@ export default function ProfilePage() {
       });
       const body = await res.json();
       if (!res.ok || !body.success) throw new Error(body.error?.message ?? "Guncelleme basarisiz.");
-      const updated = { ...user!, firstName, lastName };
-      setUser(updated);
-      sessionStorage.setItem("user", JSON.stringify(updated));
-      setMessage("Profil basariyla guncellendi.");
+      sessionStorage.setItem("user", JSON.stringify(body.data));
+      setUser(body.data);
+      await refreshUser();
+      setMessage("Profil guncellendi.");
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Bir hata olustu.");
+      setError(err instanceof Error ? err.message : "Hata");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }
 
-  if (!user) return null;
+  if (!user) {
+    return (
+      <main className="flex min-h-screen items-center justify-center">
+        <p className="text-gray-500">Yükleniyor...</p>
+      </main>
+    );
+  }
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
-      <div className="max-w-lg mx-auto">
-        <div className="mb-6">
-          <a href="/" className="text-sm text-blue-600 hover:underline">← Ana Sayfa</a>
-        </div>
-        <h1 className="text-2xl font-bold mb-6">Profil Ayarlari</h1>
-
-        {message && <div className="mb-4 rounded bg-green-50 p-3 text-sm text-green-600">{message}</div>}
-        {error && <div className="mb-4 rounded bg-red-50 p-3 text-sm text-red-600">{error}</div>}
-
-        <div className="bg-white rounded-lg shadow p-6 mb-6">
-          <h2 className="font-semibold mb-4">Kullanici Bilgileri</h2>
-          <form onSubmit={handleProfileUpdate} className="space-y-4">
-            <div>
-              <label className="block text-xs text-gray-500 mb-1">E-posta</label>
-              <input value={user.email} disabled className="w-full rounded border border-gray-200 px-3 py-2 text-sm bg-gray-50" />
-            </div>
-            <div>
-              <label className="block text-xs text-gray-500 mb-1">Rol</label>
-              <input value={user.role} disabled className="w-full rounded border border-gray-200 px-3 py-2 text-sm bg-gray-50" />
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs text-gray-500 mb-1">Ad</label>
-                <input value={firstName} onChange={(e) => setFirstName(e.target.value)} className="w-full rounded border px-3 py-2 text-sm" />
-              </div>
-              <div>
-                <label className="block text-xs text-gray-500 mb-1">Soyad</label>
-                <input value={lastName} onChange={(e) => setLastName(e.target.value)} className="w-full rounded border px-3 py-2 text-sm" />
-              </div>
-            </div>
-            <button type="submit" disabled={loading} className="rounded bg-blue-600 px-4 py-2 text-white text-sm hover:bg-blue-700 disabled:opacity-50">
-              {loading ? "Kaydediliyor..." : "Kaydet"}
-            </button>
-          </form>
-        </div>
+    <main className="min-h-screen p-6">
+      <div className="mx-auto max-w-lg space-y-6">
+        <h1 className="text-3xl font-bold">Profil</h1>
+        {message && <p className="text-green-600 text-sm">{message}</p>}
+        {error && <p className="text-red-600 text-sm">{error}</p>}
+        <form onSubmit={handleProfileUpdate} className="space-y-4 rounded border p-4">
+          <div>
+            <label className="mb-1 block text-sm">E-posta</label>
+            <input className="w-full rounded border px-3 py-2 bg-gray-50" value={user.email} readOnly />
+          </div>
+          <div>
+            <label className="mb-1 block text-sm">Ad</label>
+            <input
+              className="w-full rounded border px-3 py-2"
+              value={firstName}
+              onChange={(e) => setFirstName(e.target.value)}
+              required
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-sm">Soyad</label>
+            <input
+              className="w-full rounded border px-3 py-2"
+              value={lastName}
+              onChange={(e) => setLastName(e.target.value)}
+              required
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={loading}
+            className="rounded bg-blue-600 px-4 py-2 text-white disabled:opacity-50"
+          >
+            {loading ? "Kaydediliyor..." : "Kaydet"}
+          </button>
+        </form>
+        <button type="button" className="text-sm text-gray-500" onClick={() => router.push("/")}>
+          Ana sayfaya dön
+        </button>
       </div>
-    </div>
+    </main>
+  );
+}
+
+export default function ProfilePage() {
+  return (
+    <ProtectedRoute>
+      <ProfileContent />
+    </ProtectedRoute>
   );
 }

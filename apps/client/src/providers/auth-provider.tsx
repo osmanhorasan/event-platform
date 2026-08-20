@@ -19,6 +19,7 @@ type AuthContextValue = {
   login: (input: LoginInput) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
+  setSession: (accessToken: string, user: User) => void;
 };
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -68,18 +69,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     initializeAuth();
   }, [refreshUser]);
 
+  const setSession = useCallback((accessToken: string, nextUser: User) => {
+    sessionStorage.setItem("accessToken", accessToken);
+    sessionStorage.setItem("user", JSON.stringify(nextUser));
+    setUser(nextUser);
+  }, []);
+
   const login = useCallback(
     async (input: LoginInput) => {
       const response = await authApi.login(input);
-
-      sessionStorage.setItem("accessToken", response.accessToken);
-      sessionStorage.setItem("user", JSON.stringify(response.user));
-
-      setUser(response.user);
-
+      setSession(response.accessToken, response.user);
       router.replace("/");
     },
-    [router],
+    [router, setSession],
   );
 
   const logout = useCallback(async () => {
@@ -99,8 +101,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       login,
       logout,
       refreshUser,
+      setSession,
     }),
-    [user, loading, login, logout, refreshUser],
+    [user, loading, login, logout, refreshUser, setSession],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

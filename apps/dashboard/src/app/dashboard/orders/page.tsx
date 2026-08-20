@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle, Button, Input } from "@repo/ui";
-import { organizerApi, type Order, type OrderListResponse } from "@/lib/api";
+import { organizerApi, downloadOrderTicket, type Order, type OrderListResponse } from "@/lib/api";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { statusColors, statusLabels } from "@/lib/constants";
 
@@ -19,7 +19,7 @@ export default function OrdersPage() {
   const fetchOrders = () => {
     setLoading(true);
     organizerApi
-      .getAllOrders(page, 20, statusFilter || undefined)
+      .getAllOrders(page, 20, statusFilter || undefined, search || undefined)
       .then((res) => {
         setData(res);
         setTotalPages(res.totalPages);
@@ -35,18 +35,7 @@ export default function OrdersPage() {
   const handleExportPdf = async (orderId: string, orderNumber: string) => {
     setExporting(orderId);
     try {
-      const response = await fetch(`/api/orders/${orderId}/ticket?format=pdf`, {
-        credentials: "include",
-      });
-      if (response.ok) {
-        const blob = await response.blob();
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `bilet-${orderNumber}.pdf`;
-        a.click();
-        window.URL.revokeObjectURL(url);
-      }
+      await downloadOrderTicket(orderId, orderNumber, "pdf");
     } catch (error) {
       console.error("PDF export failed:", error);
     } finally {
@@ -57,18 +46,7 @@ export default function OrdersPage() {
   const handleExportHtml = async (orderId: string, orderNumber: string) => {
     setExporting(orderId);
     try {
-      const response = await fetch(`/api/orders/${orderId}/ticket?format=html`, {
-        credentials: "include",
-      });
-      if (response.ok) {
-        const blob = await response.blob();
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `bilet-${orderNumber}.html`;
-        a.click();
-        window.URL.revokeObjectURL(url);
-      }
+      await downloadOrderTicket(orderId, orderNumber, "html");
     } catch (error) {
       console.error("HTML export failed:", error);
     } finally {

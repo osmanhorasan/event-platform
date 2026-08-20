@@ -32,7 +32,7 @@ export interface CreatePaymentInput {
     quantity: number;
     type: 'PHYSICAL' | 'VIRTUAL';
   }>;
-  callbackUrl: string;
+  callbackUrl?: string;
   returnUrl?: string;
 }
 
@@ -54,12 +54,38 @@ export class PaymentService {
     private readonly config: ConfigService,
   ) {}
 
+  private getApiPublicUrl(): string {
+    return (
+      this.config.get<string>('API_PUBLIC_URL') ||
+      `http://localhost:${this.config.get<number>('PORT') || 4000}`
+    );
+  }
+
+  private getClientUrl(): string {
+    return this.config.get<string>('CLIENT_URL') || this.config.getOrThrow<string>('APP_URL');
+  }
+
   async createPayment(input: CreatePaymentInput): Promise<PaymentResult> {
-    const baseUrl = this.config.getOrThrow<string>('APP_URL');
-    const callbackUrl = `${baseUrl}/api/v1/payments/callback/${input.provider}?orderId=${input.orderId}`;
-    const returnUrl = input.returnUrl || `${baseUrl}/checkout/success?orderId=${input.orderId}`;
+    if (!input.buyer?.identityNumber?.trim()) {
+      throw new BadRequestException('Buyer identityNumber is required');
+    }
+    if (!input.buyer.address?.trim() || !input.buyer.city?.trim()) {
+      throw new BadRequestException('Buyer address and city are required');
+    }
+
+    const apiUrl = this.getApiPublicUrl();
+    const clientUrl = this.getClientUrl();
+    const callbackUrl =
+      input.callbackUrl ||
+      `${apiUrl}/api/v1/payments/callback/${input.provider}?orderId=${input.orderId}`;
+    const returnUrl =
+      input.returnUrl || `${clientUrl}/checkout/success?orderId=${input.orderId}`;
 
     if (input.provider === 'iyzico') {
+      if (!this.iyzico.isConfigured()) {
+        throw new BadRequestException('Iyzico is not configured');
+      }
+
       const basketItems = input.items.map((item) => ({
         id: item.id,
         name: item.name,
@@ -69,7 +95,7 @@ export class PaymentService {
         price: item.price * item.quantity,
       }));
 
-      const result = await this.iyzico.createPayment({
+      const result = (await this.iyzico.createPayment({
         orderId: input.orderId,
         amount: input.amount,
         currency: input.currency,
@@ -95,17 +121,21 @@ export class PaymentService {
         },
         basketItems,
         callbackUrl,
-      });
+      })) as { paymentId?: string; checkoutFormContent?: string; token?: string };
 
       return {
         provider: 'iyzico',
-        paymentId: (result as any).paymentId,
-        checkoutFormContent: (result as any).checkoutFormContent,
-        token: (result as any).token,
+        paymentId: result.paymentId || result.token || '',
+        checkoutFormContent: result.checkoutFormContent,
+        token: result.token,
       };
     }
 
     if (input.provider === 'stripe') {
+      if (!this.stripe.isConfigured()) {
+        throw new BadRequestException('Stripe is not configured');
+      }
+
       const lineItems = input.items.map((item) => ({
         name: item.name,
         amount: item.price,
@@ -121,7 +151,7 @@ export class PaymentService {
         customerName: `${input.buyer.name} ${input.buyer.surname}`,
         lineItems,
         successUrl: returnUrl,
-        cancelUrl: `${baseUrl}/checkout/cancel?orderId=${input.orderId}`,
+        cancelUrl: `${clientUrl}/checkout/cancel?orderId=${input.orderId}`,
       });
 
       return {
@@ -171,10 +201,10 @@ export class PaymentService {
 
   getAvailableProviders(): PaymentProvider[] {
     const providers: PaymentProvider[] = [];
-    if (this.config.get('IYZICO_API_KEY') && this.config.get('IYZICO_SECRET_KEY')) {
+    if (this.iyzico.isConfigured()) {
       providers.push('iyzico');
     }
-    if (this.config.get('STRIPE_SECRET_KEY')) {
+    if (this.stripe.isConfigured()) {
       providers.push('stripe');
     }
     return providers;

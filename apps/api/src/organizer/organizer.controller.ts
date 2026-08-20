@@ -53,17 +53,24 @@ export class OrganizerController {
     });
   }
 
+  @Get('orders/:orderId')
+  getOrder(@Req() req: AuthenticatedRequest, @Param('orderId') orderId: string) {
+    return this.organizerService.getOrderById(req.user.id, orderId);
+  }
+
   @Get('orders')
   getAllOrders(
     @Req() req: AuthenticatedRequest,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
     @Query('status') status?: string,
+    @Query('search') search?: string,
   ) {
     return this.organizerService.getAllOrders(req.user.id, {
       page: page ? parseInt(page, 10) : undefined,
       limit: limit ? parseInt(limit, 10) : undefined,
       status,
+      search,
     });
   }
 

@@ -138,14 +138,20 @@ export class OrganizerService {
 
   async getAllOrders(
     organizerId: string,
-    options?: { page?: number; limit?: number; status?: string },
+    options?: { page?: number; limit?: number; status?: string; search?: string },
   ) {
-    const { page = 1, limit = 20, status } = options || {};
+    const { page = 1, limit = 20, status, search } = options || {};
 
     const where: Record<string, unknown> = {
       event: { organizerId },
     };
     if (status) where.status = status;
+    if (search?.trim()) {
+      where.OR = [
+        { orderNumber: { contains: search.trim(), mode: 'insensitive' } },
+        { event: { title: { contains: search.trim(), mode: 'insensitive' }, organizerId } },
+      ];
+    }
 
     const [orders, total] = await Promise.all([
       this.prisma.order.findMany({
@@ -163,6 +169,27 @@ export class OrganizerService {
     ]);
 
     return { orders, total, page, limit, totalPages: Math.ceil(total / limit) };
+  }
+
+  async getOrderById(organizerId: string, orderId: string) {
+    const order = await this.prisma.order.findFirst({
+      where: {
+        id: orderId,
+        event: { organizerId },
+      },
+      include: {
+        user: { select: { id: true, firstName: true, lastName: true, email: true } },
+        event: { select: { id: true, title: true, date: true, imageUrl: true } },
+        items: { include: { ticketType: { select: { id: true, name: true } } } },
+        coupon: { select: { code: true, type: true, value: true } },
+      },
+    });
+
+    if (!order) {
+      throw new NotFoundException('Order not found');
+    }
+
+    return order;
   }
 
   async getReports(organizerId: string, options?: { startDate?: string; endDate?: string }) {

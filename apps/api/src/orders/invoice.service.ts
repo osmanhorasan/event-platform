@@ -1,16 +1,19 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
 export class InvoiceService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async generateInvoice(orderId: string) {
+  async generateInvoice(
+    orderId: string,
+    viewer: { userId: string; role: string },
+  ) {
     const order = await this.prisma.order.findUnique({
       where: { id: orderId, deletedAt: null },
       include: {
         user: { select: { firstName: true, lastName: true, email: true } },
-        event: { select: { title: true, date: true } },
+        event: { select: { title: true, date: true, organizerId: true } },
         items: {
           include: { ticketType: { select: { name: true } } },
         },
@@ -19,6 +22,14 @@ export class InvoiceService {
 
     if (!order) {
       throw new NotFoundException('Order not found');
+    }
+
+    const isOwner = order.userId === viewer.userId;
+    const isAdmin = viewer.role === 'ADMIN';
+    const isOrganizer = viewer.role === 'ORGANIZER' && order.event.organizerId === viewer.userId;
+
+    if (!isOwner && !isAdmin && !isOrganizer) {
+      throw new ForbiddenException('Bu faturaya erisim yetkiniz yok');
     }
 
     const invoiceNumber = `INV-${order.orderNumber}`;
@@ -33,7 +44,7 @@ export class InvoiceService {
     }));
 
     const subtotal = lines.reduce((sum, line) => sum + line.totalPrice, 0);
-    const taxRate = 0.20;
+    const taxRate = 0.2;
     const tax = subtotal * taxRate;
     const total = subtotal + tax;
 

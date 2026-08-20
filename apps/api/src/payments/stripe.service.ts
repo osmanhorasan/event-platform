@@ -1,23 +1,36 @@
-import { Injectable, BadRequestException, InternalServerErrorException } from '@nestjs/common';
+import { Injectable, BadRequestException, InternalServerErrorException, Logger } from '@nestjs/common';
 import Stripe from 'stripe';
 import { ConfigService } from '@nestjs/config';
 
 @Injectable()
 export class StripeService {
-  private readonly client: Stripe;
+  private readonly logger = new Logger(StripeService.name);
+  private readonly client: Stripe | null = null;
 
   constructor(private readonly config: ConfigService) {
-    this.client = new Stripe(this.config.getOrThrow<string>('STRIPE_SECRET_KEY'), {
-      apiVersion: '2024-12-18.acacia',
-      typescript: true,
-    });
+    const secret = this.config.get<string>('STRIPE_SECRET_KEY');
+    if (secret) {
+      this.client = new Stripe(secret, {
+        apiVersion: '2024-12-18.acacia',
+        typescript: true,
+      });
+    } else {
+      this.logger.warn('Stripe secret key not configured — provider disabled');
+    }
+  }
+
+  isConfigured(): boolean {
+    return this.client !== null;
   }
 
   get stripeClient(): Stripe {
+    if (!this.client) {
+      throw new BadRequestException('Stripe is not configured');
+    }
     return this.client;
   }
 
-async createPaymentIntent(data: {
+  async createPaymentIntent(data: {
     orderId: string;
     amount: number;
     currency: string;
@@ -27,7 +40,7 @@ async createPaymentIntent(data: {
     automaticPaymentMethods?: boolean;
   }) {
     try {
-      const paymentIntent = await this.client.paymentIntents.create({
+      const paymentIntent = await this.stripeClient.paymentIntents.create({
         amount: Math.round(data.amount * 100),
         currency: data.currency.toLowerCase(),
         metadata: {
@@ -69,7 +82,7 @@ async createPaymentIntent(data: {
     metadata?: Record<string, string>;
   }) {
     try {
-      const session = await this.client.checkout.sessions.create({
+      const session = await this.stripeClient.checkout.sessions.create({
         payment_method_types: ['card'],
         mode: 'payment',
         customer_email: data.customerEmail,
@@ -88,6 +101,12 @@ async createPaymentIntent(data: {
           customerName: data.customerName,
           ...data.metadata,
         },
+        payment_intent_data: {
+          metadata: {
+            orderId: data.orderId,
+            ...data.metadata,
+          },
+        },
       });
 
       return {
@@ -101,7 +120,7 @@ async createPaymentIntent(data: {
 
   async retrievePaymentIntent(paymentIntentId: string) {
     try {
-      const pi = await this.client.paymentIntents.retrieve(paymentIntentId, {
+      const pi = await this.stripeClient.paymentIntents.retrieve(paymentIntentId, {
         expand: ['charges'],
       });
       const charges = (pi as any).charges;
@@ -120,10 +139,10 @@ async createPaymentIntent(data: {
 
   async refundPayment(paymentIntentId: string, amount?: number, reason?: string) {
     try {
-      const refund = await this.client.refunds.create({
+      const refund = await this.stripeClient.refunds.create({
         payment_intent: paymentIntentId,
         amount: amount ? Math.round(amount * 100) : undefined,
-        reason: reason as Stripe.RefundCreateParams.Reason || 'requested_by_customer',
+        reason: (reason as Stripe.RefundCreateParams.Reason) || 'requested_by_customer',
       });
 
       return {
@@ -137,9 +156,12 @@ async createPaymentIntent(data: {
   }
 
   constructWebhookEvent(payload: string | Buffer, signature: string) {
-    const webhookSecret = this.config.getOrThrow<string>('STRIPE_WEBHOOK_SECRET');
+    const webhookSecret = this.config.get<string>('STRIPE_WEBHOOK_SECRET');
+    if (!webhookSecret) {
+      throw new BadRequestException('STRIPE_WEBHOOK_SECRET is not configured');
+    }
     try {
-      return this.client.webhooks.constructEvent(payload, signature, webhookSecret);
+      return this.stripeClient.webhooks.constructEvent(payload, signature, webhookSecret);
     } catch (error: any) {
       throw new BadRequestException('Stripe webhook signature verification failed: ' + error.message);
     }

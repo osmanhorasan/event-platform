@@ -1,1 +1,9 @@
-{ "name": "@auth", "version": "0.1.0", "private": true, "type": "module", "main": "src/index.ts", "types": "src/index.ts" }
+{
+  "name": "@repo/auth",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "description": "Archived stub — shared auth helpers not yet implemented. Use per-app auth clients."
+}

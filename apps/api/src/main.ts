@@ -3,22 +3,31 @@ import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
+import { json, urlencoded, raw } from 'express';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
-import { ThrottlerGuard } from '@nestjs/throttler';
-import { APP_GUARD } from '@nestjs/core';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
-    bodyParser: true,
+    bodyParser: false,
   });
 
   app.use(helmet());
   app.use(cookieParser());
 
-  app.use(require('express').json({ limit: '1mb' }));
-  app.use(require('express').urlencoded({ extended: true, limit: '1mb' }));
+  app.use('/api/v1/payments/webhook/stripe', raw({ type: '*/*' }), (req, _res, next) => {
+    (req as any).rawBody = req.body;
+    next();
+  });
+
+  app.use((req, res, next) => {
+    if (req.originalUrl?.startsWith('/api/v1/payments/webhook/stripe')) {
+      return next();
+    }
+    return json({ limit: '1mb' })(req, res, next);
+  });
+  app.use(urlencoded({ extended: true, limit: '1mb' }));
 
   app.enableCors({
     origin: process.env.CORS_ORIGINS

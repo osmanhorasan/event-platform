@@ -41,7 +41,7 @@ services:
   api:
     build:
       context: .
-      dockerfile: apps/api/Dockerfile
+      dockerfile: infra/docker/api/Dockerfile
     container_name: event-api
     restart: unless-stopped
     depends_on:
@@ -55,7 +55,15 @@ services:
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+      APP_URL: ${APP_URL:-https://eventplatform.com}
+      CLIENT_URL: ${CLIENT_URL:-https://eventplatform.com}
+      API_PUBLIC_URL: ${API_PUBLIC_URL:-https://api.eventplatform.com}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://eventplatform.com,https://dashboard.eventplatform.com,https://admin.eventplatform.com}
       PORT: 4000
+      IYZICO_API_KEY: ${IYZICO_API_KEY:-}
+      IYZICO_SECRET_KEY: ${IYZICO_SECRET_KEY:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:4000/api/v1/health/live || exit 1"]
       interval: 30s
@@ -70,7 +78,12 @@ services:
   client:
     build:
       context: .
-      dockerfile: apps/client/Dockerfile
+      dockerfile: infra/docker/client/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://api.eventplatform.com/api/v1}
+        NEXT_PUBLIC_APP_URL: ${APP_URL:-https://eventplatform.com}
+        NEXT_PUBLIC_DASHBOARD_URL: ${NEXT_PUBLIC_DASHBOARD_URL:-https://dashboard.eventplatform.com}
+        NEXT_PUBLIC_ADMIN_URL: ${NEXT_PUBLIC_ADMIN_URL:-https://admin.eventplatform.com}
     container_name: event-client
     restart: unless-stopped
     depends_on:
@@ -78,8 +91,6 @@ services:
         condition: service_healthy
     environment:
       NODE_ENV: production
-      NEXT_PUBLIC_API_URL: http://api:4000/api/v1
-      NEXT_PUBLIC_APP_URL: ${APP_URL:-https://eventplatform.com}
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:3000 || exit 1"]
       interval: 30s
@@ -90,6 +101,73 @@ services:
         limits:
           memory: 256M
           cpus: "0.5"
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: infra/docker/dashboard/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://api.eventplatform.com/api/v1}
+    container_name: event-dashboard
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:3001 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.5"
+
+  admin:
+    build:
+      context: .
+      dockerfile: infra/docker/admin/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://api.eventplatform.com/api/v1}
+    container_name: event-admin
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:3002 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.5"
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: event-nginx
+    restart: unless-stopped
+    depends_on:
+      - api
+      - client
+      - dashboard
+      - admin
+    ports:
+      - "80:80"
+    volumes:
+      - ./infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+          cpus: "0.25"
 
 volumes:
   postgres_data:

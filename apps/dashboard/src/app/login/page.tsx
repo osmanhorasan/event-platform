@@ -37,7 +37,7 @@ export default function LoginPage() {
       sessionStorage.setItem("accessToken", data.accessToken);
       sessionStorage.setItem("user", JSON.stringify(data.user));
 
-      router.push("/");
+      router.push("/dashboard");
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Bir hata olustu.");
     } finally {

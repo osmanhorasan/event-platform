@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { AdminService } from './admin.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { PluginManager } from '../plugins/core/plugin-manager';
 import { NotFoundException } from '@nestjs/common';
 
 describe('AdminService', () => {
@@ -64,6 +65,13 @@ describe('AdminService', () => {
       providers: [
         AdminService,
         { provide: PrismaService, useValue: prisma },
+        {
+          provide: PluginManager,
+          useValue: {
+            activatePlugin: jest.fn().mockResolvedValue(undefined),
+            deactivatePlugin: jest.fn().mockResolvedValue(undefined),
+          },
+        },
       ],
     }).compile();
 

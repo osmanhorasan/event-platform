@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from '../email/email.service';
 import { CreateOrderDto } from './dto/create-order.dto';
@@ -48,9 +48,19 @@ export class OrdersService {
         throw new NotFoundException(`Ticket type ${item.ticketTypeId} not found`);
       }
 
-      if (ticketType.quantity - ticketType.sold < item.quantity) {
+      const pendingHold = await this.prisma.orderItem.aggregate({
+        where: {
+          ticketTypeId: item.ticketTypeId,
+          order: { status: 'PENDING', deletedAt: null },
+        },
+        _sum: { quantity: true },
+      });
+      const held = pendingHold._sum.quantity ?? 0;
+      const available = ticketType.quantity - ticketType.sold - held;
+
+      if (available < item.quantity) {
         throw new BadRequestException(
-          `Not enough tickets available for ${ticketType.name}. Available: ${ticketType.quantity - ticketType.sold}`,
+          `Not enough tickets available for ${ticketType.name}. Available: ${available}`,
         );
       }
 
@@ -114,6 +124,9 @@ export class OrdersService {
       couponId = coupon.id;
     }
 
+    // Soft hold: PENDING order reserves capacity via availability check above.
+    // sold++ and confirmation email happen only on CONFIRMED.
+    // Coupon usedCount is held here to prevent double-use of limited coupons.
     const order = await this.prisma.$transaction(async (tx) => {
       const newOrder = await tx.order.create({
         data: {
@@ -134,13 +147,6 @@ export class OrdersService {
         },
       });
 
-      for (const item of orderItems) {
-        await tx.ticketType.update({
-          where: { id: item.ticketTypeId },
-          data: { sold: { increment: item.quantity } },
-        });
-      }
-
       if (couponId) {
         await tx.coupon.update({
           where: { id: couponId },
@@ -150,24 +156,6 @@ export class OrdersService {
 
       return newOrder;
     });
-
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { email: true, firstName: true },
-    });
-
-    if (user) {
-      this.email.sendOrderConfirmation(user.email, {
-        orderNumber: order.orderNumber,
-        eventTitle: order.event.title,
-        items: order.items.map((item) => ({
-          ticketType: item.ticketType.name,
-          quantity: item.quantity,
-          unitPrice: Number(item.unitPrice),
-        })),
-        totalAmount: Number(order.totalAmount),
-      }).catch(() => {});
-    }
 
     return order;
   }
@@ -210,7 +198,14 @@ export class OrdersService {
   }
 
   async updateStatus(id: string, dto: UpdateOrderStatusDto) {
-    const order = await this.prisma.order.findUnique({ where: { id } });
+    const order = await this.prisma.order.findUnique({
+      where: { id },
+      include: {
+        items: { include: { ticketType: true } },
+        user: { select: { email: true } },
+        event: { select: { title: true } },
+      },
+    });
 
     if (!order) {
       throw new NotFoundException('Order not found');
@@ -229,8 +224,8 @@ export class OrdersService {
       );
     }
 
-    return this.prisma.$transaction(async (tx) => {
-      const updatedOrder = await tx.order.update({
+    const updatedOrder = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.order.update({
         where: { id },
         data: {
           status: dto.status,
@@ -241,27 +236,63 @@ export class OrdersService {
         },
         include: {
           items: { include: { ticketType: true } },
+          event: { select: { title: true } },
         },
       });
 
-      if (dto.status === 'CANCELLED' || dto.status === 'REFUNDED') {
-        for (const item of updatedOrder.items) {
+      if (dto.status === 'CONFIRMED') {
+        for (const item of updated.items) {
+          await tx.ticketType.update({
+            where: { id: item.ticketTypeId },
+            data: { sold: { increment: item.quantity } },
+          });
+        }
+      }
+
+      // PENDING cancel: release coupon hold only (sold was never incremented)
+      if (dto.status === 'CANCELLED' && order.status === 'PENDING' && updated.couponId) {
+        await tx.coupon.update({
+          where: { id: updated.couponId },
+          data: { usedCount: { decrement: 1 } },
+        });
+      }
+
+      // REFUNDED: reverse sold + coupon from a previously confirmed order
+      if (dto.status === 'REFUNDED') {
+        for (const item of updated.items) {
           await tx.ticketType.update({
             where: { id: item.ticketTypeId },
             data: { sold: { decrement: item.quantity } },
           });
         }
 
-        if (updatedOrder.couponId) {
+        if (updated.couponId) {
           await tx.coupon.update({
-            where: { id: updatedOrder.couponId },
+            where: { id: updated.couponId },
             data: { usedCount: { decrement: 1 } },
           });
         }
       }
 
-      return updatedOrder;
+      return updated;
     });
+
+    if (dto.status === 'CONFIRMED' && order.user?.email) {
+      this.email
+        .sendOrderConfirmation(order.user.email, {
+          orderNumber: order.orderNumber,
+          eventTitle: order.event.title,
+          items: order.items.map((item) => ({
+            ticketType: item.ticketType.name,
+            quantity: item.quantity,
+            unitPrice: Number(item.unitPrice),
+          })),
+          totalAmount: Number(order.totalAmount),
+        })
+        .catch(() => {});
+    }
+
+    return updatedOrder;
   }
 
   async findByEvent(eventId: string, options?: { page?: number; limit?: number }) {
@@ -308,6 +339,7 @@ export class OrdersService {
         data: {
           status: 'CONFIRMED',
           paymentId,
+          paymentMethod: provider,
           paidAt: new Date(),
         },
         include: {
@@ -316,20 +348,29 @@ export class OrdersService {
         },
       });
 
+      for (const item of updatedOrder.items) {
+        await tx.ticketType.update({
+          where: { id: item.ticketTypeId },
+          data: { sold: { increment: item.quantity } },
+        });
+      }
+
       return updatedOrder;
     });
 
     if (order.user?.email) {
-      this.email.sendOrderConfirmation(order.user.email, {
-        orderNumber: order.orderNumber,
-        eventTitle: order.event.title,
-        items: order.items.map((item) => ({
-          ticketType: item.ticketType.name,
-          quantity: item.quantity,
-          unitPrice: Number(item.unitPrice),
-        })),
-        totalAmount: Number(order.totalAmount),
-      }).catch(() => {});
+      this.email
+        .sendOrderConfirmation(order.user.email, {
+          orderNumber: order.orderNumber,
+          eventTitle: order.event.title,
+          items: order.items.map((item) => ({
+            ticketType: item.ticketType.name,
+            quantity: item.quantity,
+            unitPrice: Number(item.unitPrice),
+          })),
+          totalAmount: Number(order.totalAmount),
+        })
+        .catch(() => {});
     }
 
     return updated;
@@ -349,6 +390,7 @@ export class OrdersService {
       return order;
     }
 
+    // sold was never incremented for PENDING; only release coupon hold
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.order.update({
         where: { id: orderId },
@@ -358,13 +400,6 @@ export class OrdersService {
         },
         include: { items: { include: { ticketType: true } } },
       });
-
-      for (const item of order.items) {
-        await tx.ticketType.update({
-          where: { id: item.ticketTypeId },
-          data: { sold: { decrement: item.quantity } },
-        });
-      }
 
       if (order.couponId) {
         await tx.coupon.update({

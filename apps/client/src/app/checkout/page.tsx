@@ -3,7 +3,12 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input } from "@repo/ui";
-import { ordersApi, couponsApi, type TicketType } from "@/lib/api";
+import {
+  ordersApi,
+  couponsApi,
+  paymentsApi,
+  type PaymentProvider,
+} from "@/lib/api";
 import { useAuth } from "@/providers/auth-provider";
 import { ProtectedRoute } from "@/components/auth/protected-route";
 
@@ -24,13 +29,18 @@ function CheckoutContent() {
   const { user } = useAuth();
   const [checkoutData, setCheckoutData] = useState<CheckoutData | null>(null);
   const [couponCode, setCouponCode] = useState("");
-  const [couponDiscount, setCouponDiscount] = useState<number>(0);
-  const [couponId, setCouponId] = useState<string | null>(null);
+  const [couponDiscount, setCouponDiscount] = useState(0);
   const [couponError, setCouponError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [success, setSuccess] = useState(false);
   const [error, setError] = useState("");
   const [showConfirm, setShowConfirm] = useState(false);
+  const [providers, setProviders] = useState<PaymentProvider[]>([]);
+  const [provider, setProvider] = useState<PaymentProvider | "">("");
+  const [identityNumber, setIdentityNumber] = useState("");
+  const [address, setAddress] = useState("");
+  const [city, setCity] = useState("");
+  const [phone, setPhone] = useState("");
+  const [iyzicoHtml, setIyzicoHtml] = useState<string | null>(null);
 
   useEffect(() => {
     const data = sessionStorage.getItem("checkout");
@@ -39,6 +49,18 @@ function CheckoutContent() {
     } else {
       router.push("/events");
     }
+
+    paymentsApi
+      .getProviders()
+      .then((res) => {
+        setProviders(res.providers);
+        if (res.providers.length > 0) {
+          setProvider(res.providers[0]);
+        }
+      })
+      .catch(() => {
+        setProviders([]);
+      });
   }, [router]);
 
   const handleValidateCoupon = async () => {
@@ -46,12 +68,17 @@ function CheckoutContent() {
 
     setCouponError("");
     setCouponDiscount(0);
-    setCouponId(null);
 
     try {
       const result = await couponsApi.validate(couponCode, checkoutData.eventId);
-      setCouponId(result.id);
-      setCouponDiscount(0);
+      const value = Number(result.value);
+      let discount = 0;
+      if (result.type === "PERCENTAGE") {
+        discount = checkoutData.totalAmount * (value / 100);
+      } else {
+        discount = value;
+      }
+      setCouponDiscount(Math.min(discount, checkoutData.totalAmount));
       setCouponError("");
     } catch (err: unknown) {
       setCouponError(err instanceof Error ? err.message : "Kupon geçersiz");
@@ -63,6 +90,24 @@ function CheckoutContent() {
   const handlePayment = async () => {
     if (!checkoutData || loading) return;
 
+    if (!provider) {
+      setError("Ödeme sağlayıcısı yapılandırılmamış. Yöneticinize başvurun.");
+      setShowConfirm(false);
+      return;
+    }
+
+    if (!identityNumber.trim() || identityNumber.trim().length < 11) {
+      setError("Geçerli bir TC kimlik numarası girin.");
+      setShowConfirm(false);
+      return;
+    }
+
+    if (!address.trim() || !city.trim()) {
+      setError("Adres ve şehir zorunludur.");
+      setShowConfirm(false);
+      return;
+    }
+
     setLoading(true);
     setError("");
 
@@ -71,15 +116,38 @@ function CheckoutContent() {
         eventId: checkoutData.eventId,
         items: checkoutData.items,
         couponCode: couponCode || undefined,
-        paymentMethod: "mock",
+        paymentMethod: provider,
+      });
+
+      const payment = await paymentsApi.initiate({
+        orderId: order.id,
+        provider,
+        currency: "TRY",
+        buyer: {
+          name: user?.firstName,
+          surname: user?.lastName,
+          phone: phone || undefined,
+          identityNumber: identityNumber.trim(),
+          address: address.trim(),
+          city: city.trim(),
+          country: "Turkey",
+        },
       });
 
       sessionStorage.removeItem("checkout");
-      setSuccess(true);
 
-      setTimeout(() => {
-        router.push("/my-tickets");
-      }, 2000);
+      if (payment.checkoutUrl) {
+        window.location.href = payment.checkoutUrl;
+        return;
+      }
+
+      if (payment.checkoutFormContent) {
+        setIyzicoHtml(payment.checkoutFormContent);
+        setShowConfirm(false);
+        return;
+      }
+
+      router.push(`/checkout/success?orderId=${order.id}`);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Odeme sirasinda bir hata olustu");
     } finally {
@@ -88,18 +156,13 @@ function CheckoutContent() {
     }
   };
 
-  if (success) {
+  if (iyzicoHtml) {
     return (
-      <main className="flex min-h-screen items-center justify-center">
-        <Card className="max-w-md text-center">
-          <CardContent className="space-y-4 p-8">
-            <div className="text-6xl">✓</div>
-            <h2 className="text-2xl font-bold text-green-600">Ödeme Başarılı!</h2>
-            <p className="text-gray-500">
-              Biletleriniz başarıyla satın alındı. Biletlerinize yönlendiriliyorsunuz...
-            </p>
-          </CardContent>
-        </Card>
+      <main className="min-h-screen p-6">
+        <div className="mx-auto max-w-2xl space-y-4">
+          <h1 className="text-2xl font-bold">3D Secure Ödeme</h1>
+          <div dangerouslySetInnerHTML={{ __html: iyzicoHtml }} />
+        </div>
       </main>
     );
   }
@@ -132,11 +195,55 @@ function CheckoutContent() {
                   <span>
                     Bilet #{index + 1} x {item.quantity}
                   </span>
-                  <span>
-                    {((checkoutData.totalAmount / checkoutData.items.reduce((s, i) => s + i.quantity, 0)) * item.quantity).toFixed(2)} ₺
-                  </span>
                 </div>
               ))}
+            </div>
+
+            <div className="border-t pt-4 space-y-3">
+              <p className="text-sm font-medium">Fatura / Alıcı bilgileri</p>
+              <Input
+                placeholder="TC Kimlik No"
+                value={identityNumber}
+                onChange={(e) => setIdentityNumber(e.target.value)}
+                maxLength={11}
+              />
+              <Input
+                placeholder="Telefon (opsiyonel)"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+              />
+              <Input
+                placeholder="Adres"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+              />
+              <Input
+                placeholder="Şehir"
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+              />
+            </div>
+
+            <div className="border-t pt-4 space-y-2">
+              <p className="text-sm font-medium">Ödeme yöntemi</p>
+              {providers.length === 0 ? (
+                <p className="text-sm text-amber-600">
+                  Aktif ödeme sağlayıcısı yok. API ortam değişkenlerini kontrol edin.
+                </p>
+              ) : (
+                <div className="flex gap-2">
+                  {providers.map((p) => (
+                    <Button
+                      key={p}
+                      type="button"
+                      variant={provider === p ? "default" : "outline"}
+                      onClick={() => setProvider(p)}
+                    >
+                      {p === "iyzico" ? "Iyzico" : "Stripe"}
+                    </Button>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="border-t pt-4">
@@ -176,7 +283,7 @@ function CheckoutContent() {
             <Button
               className="w-full"
               onClick={() => setShowConfirm(true)}
-              disabled={loading}
+              disabled={loading || providers.length === 0}
             >
               {loading ? "Isleniyor..." : "Odeme Yap"}
             </Button>
@@ -185,10 +292,11 @@ function CheckoutContent() {
 
         {showConfirm && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-            <div className="bg-white rounded-lg p-6 max-w-sm w-full mx-4 shadow-xl">
+            <div className="bg-white rounded-lg p-6 max-w-sm w-full mx-4 shadow-xl dark:bg-gray-900">
               <h3 className="text-lg font-bold mb-2">Odeme Onayi</h3>
-              <p className="text-gray-600 text-sm mb-4">
-                <strong>{finalAmount.toFixed(2)} TL</strong> odeme yapmak istediginize emin misiniz?
+              <p className="text-gray-600 text-sm mb-4 dark:text-gray-300">
+                <strong>{finalAmount.toFixed(2)} TL</strong> tutarını{" "}
+                <strong>{provider}</strong> ile ödemek istediğinize emin misiniz?
               </p>
               <div className="flex gap-3 justify-end">
                 <Button variant="outline" onClick={() => setShowConfirm(false)} disabled={loading}>

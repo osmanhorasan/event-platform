@@ -51,9 +51,12 @@ export default function PublicLanding() {
         <div className="mt-16 text-center">
           <p className="text-gray-400 text-sm">
             Organizator musunuz?{" "}
-            <Link href="/dashboard" className="text-blue-600 hover:underline">
+            <a
+              href={process.env.NEXT_PUBLIC_DASHBOARD_URL ?? "http://localhost:3001"}
+              className="text-blue-600 hover:underline"
+            >
               Organizator Paneli
-            </Link>
+            </a>
           </p>
         </div>
       </div>

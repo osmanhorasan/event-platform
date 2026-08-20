@@ -331,6 +331,45 @@ export const couponsApi = {
   },
 };
 
+export type PaymentProvider = "iyzico" | "stripe";
+
+export type PaymentInitiateResult = {
+  provider: PaymentProvider;
+  paymentId: string;
+  clientSecret?: string;
+  checkoutUrl?: string;
+  checkoutFormContent?: string;
+  token?: string;
+  sessionId?: string;
+};
+
+export const paymentsApi = {
+  getProviders() {
+    return request<{ providers: PaymentProvider[] }>("/payments/providers");
+  },
+
+  initiate(input: {
+    orderId: string;
+    provider: PaymentProvider;
+    currency?: string;
+    buyer: {
+      name?: string;
+      surname?: string;
+      phone?: string;
+      identityNumber: string;
+      address: string;
+      city: string;
+      country?: string;
+      zipCode?: string;
+    };
+  }) {
+    return authenticatedRequest<PaymentInitiateResult>("/payments/initiate", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+};
+
 export type OrganizerDashboard = {
   stats: {
     totalEvents: number;

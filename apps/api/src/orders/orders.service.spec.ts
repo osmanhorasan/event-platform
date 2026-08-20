@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { OrdersService } from './orders.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { EmailService } from '../email/email.service';
 import { NotFoundException, BadRequestException } from '@nestjs/common';
 
 describe('OrdersService', () => {
@@ -16,6 +17,9 @@ describe('OrdersService', () => {
       create: jest.Mock;
       update: jest.Mock;
       count: jest.Mock;
+    };
+    orderItem: {
+      aggregate: jest.Mock;
     };
     ticketType: {
       findUnique: jest.Mock;
@@ -41,6 +45,9 @@ describe('OrdersService', () => {
         update: jest.fn(),
         count: jest.fn(),
       },
+      orderItem: {
+        aggregate: jest.fn().mockResolvedValue({ _sum: { quantity: 0 } }),
+      },
       ticketType: {
         findUnique: jest.fn(),
         update: jest.fn(),
@@ -61,6 +68,10 @@ describe('OrdersService', () => {
       providers: [
         OrdersService,
         { provide: PrismaService, useValue: prisma },
+        {
+          provide: EmailService,
+          useValue: { sendOrderConfirmation: jest.fn().mockResolvedValue(undefined) },
+        },
       ],
     }).compile();
 
@@ -188,10 +199,25 @@ describe('OrdersService', () => {
 
   describe('updateStatus', () => {
     it('should confirm a pending order', async () => {
-      prisma.order.findUnique.mockResolvedValue({ id: 'order-1', status: 'PENDING', items: [] });
+      prisma.order.findUnique.mockResolvedValue({
+        id: 'order-1',
+        status: 'PENDING',
+        orderNumber: 'ORD-1',
+        totalAmount: 100,
+        items: [],
+        user: { email: 'a@b.com' },
+        event: { title: 'Event' },
+      });
       prisma.$transaction.mockImplementation(async (fn: Function) => {
         const tx = {
-          order: { update: jest.fn().mockResolvedValue({ id: 'order-1', status: 'CONFIRMED' }) },
+          order: {
+            update: jest.fn().mockResolvedValue({
+              id: 'order-1',
+              status: 'CONFIRMED',
+              items: [],
+              event: { title: 'Event' },
+            }),
+          },
           ticketType: { update: jest.fn() },
         };
         return fn(tx);

@@ -4,9 +4,11 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { authApi } from "@/lib/api";
+import { useAuth } from "@/providers/auth-provider";
 
 export default function RegisterPage() {
   const router = useRouter();
+  const { setSession } = useAuth();
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
@@ -23,8 +25,7 @@ export default function RegisterPage() {
     try {
       await authApi.register({ email, password, firstName, lastName });
       const loginData = await authApi.login({ email, password });
-      sessionStorage.setItem("accessToken", loginData.accessToken);
-      sessionStorage.setItem("user", JSON.stringify(loginData.user));
+      setSession(loginData.accessToken, loginData.user);
       router.push("/events");
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Kayit basarisiz.");

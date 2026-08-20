@@ -1,10 +1,14 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { PluginManager } from '../plugins/core/plugin-manager';
 import { UserRole, EventStatus } from '@prisma/client';
 
 @Injectable()
 export class AdminService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly pluginManager: PluginManager,
+  ) {}
 
   async getDashboard() {
     const [
@@ -167,9 +171,24 @@ export class AdminService {
       throw new NotFoundException('Plugin not found');
     }
 
+    const nextActive = !plugin.isActive;
+
+    try {
+      if (nextActive) {
+        await this.pluginManager.activatePlugin(plugin.slug);
+      } else {
+        await this.pluginManager.deactivatePlugin(plugin.slug);
+      }
+    } catch (error: any) {
+      // Plugin may be registered in DB but not loadable (stub) — still flip DB flag
+      if (!String(error?.message || '').includes('not found')) {
+        throw new BadRequestException(error?.message || 'Plugin toggle failed');
+      }
+    }
+
     return this.prisma.plugin.update({
       where: { id },
-      data: { isActive: !plugin.isActive },
+      data: { isActive: nextActive },
     });
   }
 

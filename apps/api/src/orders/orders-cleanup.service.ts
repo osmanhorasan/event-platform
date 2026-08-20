@@ -34,14 +34,8 @@ export class OrdersCleanupService {
     this.logger.log(`Canceling ${expiredOrders.length} expired PENDING orders`);
 
     for (const order of expiredOrders) {
+      // PENDING never increments sold; only release coupon hold and cancel
       await this.prisma.$transaction(async (tx) => {
-        for (const item of order.items) {
-          await tx.ticketType.update({
-            where: { id: item.ticketTypeId },
-            data: { sold: { decrement: item.quantity } },
-          });
-        }
-
         await tx.order.update({
           where: { id: order.id },
           data: {
@@ -50,6 +44,13 @@ export class OrdersCleanupService {
             notes: 'Otomatik iptal: 30 dakika odeme yapilmadi',
           },
         });
+
+        if (order.couponId) {
+          await tx.coupon.update({
+            where: { id: order.couponId },
+            data: { usedCount: { decrement: 1 } },
+          });
+        }
       });
 
       this.logger.log(`Order ${order.orderNumber} canceled (expired)`);

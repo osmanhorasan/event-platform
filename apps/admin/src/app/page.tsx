@@ -72,7 +72,7 @@ export default function AdminPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
           <Link href="/admin/users">
             <Card className="cursor-pointer hover:shadow-md">Kullanıcı Yönetimi</Card>
           </Link>
@@ -84,6 +84,9 @@ export default function AdminPage() {
           </Link>
           <Link href="/admin/plugins">
             <Card className="cursor-pointer hover:shadow-md">Plugin Yönetimi</Card>
+          </Link>
+          <Link href="/admin/reports">
+            <Card className="cursor-pointer hover:shadow-md">Raporlar</Card>
           </Link>
         </div>
 
@@ -97,9 +100,10 @@ export default function AdminPage() {
                 <div key={order.id} className="flex items-center justify-between rounded-lg border p-3">
                   <div>
                     <p className="font-medium">
-                      {order.user.firstName} {order.user.lastName}
+                      {order.user?.firstName || ""} {order.user?.lastName || ""}
+                      {!order.user && "Misafir"}
                     </p>
-                    <p className="text-sm text-gray-500">{order.event.title}</p>
+                    <p className="text-sm text-gray-500">{order.event?.title}</p>
                   </div>
                   <div className="text-right">
                     <p className="font-medium">{Number(order.totalAmount).toFixed(2)} ₺</p>
