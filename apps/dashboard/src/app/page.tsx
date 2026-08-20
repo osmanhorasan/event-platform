@@ -93,7 +93,7 @@ export default function DashboardPage() {
                       </p>
                     </div>
                     <span className="text-sm text-gray-500">
-                      {event._count.orders} sipariş
+                      {event._count?.orders ?? 0} sipariş
                     </span>
                   </div>
                 ))}
@@ -111,7 +111,7 @@ export default function DashboardPage() {
                   <div key={order.id} className="flex items-center justify-between rounded-lg border p-3">
                     <div>
                       <p className="font-medium">
-                        {order.user.firstName} {order.user.lastName}
+                        {order.user?.firstName} {order.user?.lastName}
                       </p>
                       <p className="text-sm text-gray-500">
                         {order.event.title}

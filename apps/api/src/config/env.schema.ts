@@ -14,5 +14,13 @@ export const envSchema = z.object({
 
   EMAIL_FROM_NAME: z.string().default('Event Platform'),
   EMAIL_FROM_ADDRESS: z.string().email().optional(),
+
+  IYZICO_API_KEY: z.string().optional(),
+  IYZICO_SECRET_KEY: z.string().optional(),
+  IYZICO_BASE_URL: z.url().optional(),
+
+  STRIPE_SECRET_KEY: z.string().optional(),
+  STRIPE_WEBHOOK_SECRET: z.string().optional(),
+  STRIPE_PUBLISHABLE_KEY: z.string().optional(),
 });
 export type Env = z.infer<typeof envSchema>;

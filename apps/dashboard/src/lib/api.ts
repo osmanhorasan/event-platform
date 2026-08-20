@@ -94,6 +94,7 @@ export type Order = {
   currency: string;
   paymentMethod?: string;
   notes?: string;
+  user?: { id: string; firstName: string; lastName: string; email: string };
   event: { id: string; title: string; date?: string; imageUrl?: string };
   items: OrderItem[];
   coupon?: { code: string; type: string; value: number };
@@ -191,6 +192,14 @@ export const organizerApi = {
     const query = params.toString();
     return authenticatedRequest<OrderListResponse>(`/organizer/events/${eventId}/orders${query ? `?${query}` : ""}`);
   },
+  getAllOrders(page?: number, limit?: number, status?: string) {
+    const params = new URLSearchParams();
+    if (page) params.set("page", String(page));
+    if (limit) params.set("limit", String(limit));
+    if (status) params.set("status", status);
+    const query = params.toString();
+    return authenticatedRequest<OrderListResponse>(`/organizer/orders${query ? `?${query}` : ""}`);
+  },
   getReports(startDate?: string, endDate?: string) {
     const params = new URLSearchParams();
     if (startDate) params.set("startDate", startDate);
@@ -227,6 +236,12 @@ export const eventsApi = {
 export const venuesApi = {
   findAll() {
     return authenticatedRequest<Venue[]>("/venues");
+  },
+};
+
+export const categoriesApi = {
+  findAll() {
+    return authenticatedRequest<Category[]>("/categories");
   },
 };
 

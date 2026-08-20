@@ -283,4 +283,97 @@ export class OrdersService {
 
     return { orders, total, page, limit, totalPages: Math.ceil(total / limit) };
   }
+
+  async confirmPayment(orderId: string, paymentId: string, provider: string) {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      include: {
+        items: { include: { ticketType: true } },
+        user: { select: { email: true, firstName: true } },
+        event: { select: { title: true } },
+      },
+    });
+
+    if (!order) {
+      throw new NotFoundException('Order not found');
+    }
+
+    if (order.status !== 'PENDING') {
+      return order;
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const updatedOrder = await tx.order.update({
+        where: { id: orderId },
+        data: {
+          status: 'CONFIRMED',
+          paymentId,
+          paidAt: new Date(),
+        },
+        include: {
+          items: { include: { ticketType: true } },
+          event: { select: { title: true } },
+        },
+      });
+
+      return updatedOrder;
+    });
+
+    if (order.user?.email) {
+      this.email.sendOrderConfirmation(order.user.email, {
+        orderNumber: order.orderNumber,
+        eventTitle: order.event.title,
+        items: order.items.map((item) => ({
+          ticketType: item.ticketType.name,
+          quantity: item.quantity,
+          unitPrice: Number(item.unitPrice),
+        })),
+        totalAmount: Number(order.totalAmount),
+      }).catch(() => {});
+    }
+
+    return updated;
+  }
+
+  async cancelPayment(orderId: string) {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      include: { items: true, coupon: true },
+    });
+
+    if (!order) {
+      throw new NotFoundException('Order not found');
+    }
+
+    if (order.status !== 'PENDING') {
+      return order;
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.order.update({
+        where: { id: orderId },
+        data: {
+          status: 'CANCELLED',
+          cancelledAt: new Date(),
+        },
+        include: { items: { include: { ticketType: true } } },
+      });
+
+      for (const item of order.items) {
+        await tx.ticketType.update({
+          where: { id: item.ticketTypeId },
+          data: { sold: { decrement: item.quantity } },
+        });
+      }
+
+      if (order.couponId) {
+        await tx.coupon.update({
+          where: { id: order.couponId },
+          data: { usedCount: { decrement: 1 } },
+        });
+      }
+
+      return updated;
+    });
+  }
 }

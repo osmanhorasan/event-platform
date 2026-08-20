@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@repo/ui";
 import { organizerApi, type Event } from "@/lib/api";
+import { statusColors, statusLabels } from "@/lib/constants";
 
 export default function EventsPage() {
   const router = useRouter();
@@ -29,20 +30,6 @@ export default function EventsPage() {
       .catch(() => router.push("/login"))
       .finally(() => setLoading(false));
   }, [page, router]);
-
-  const statusColors: Record<string, string> = {
-    DRAFT: "bg-gray-100 text-gray-800",
-    PUBLISHED: "bg-green-100 text-green-800",
-    CANCELLED: "bg-red-100 text-red-800",
-    COMPLETED: "bg-blue-100 text-blue-800",
-  };
-
-  const statusLabels: Record<string, string> = {
-    DRAFT: "Taslak",
-    PUBLISHED: "Yayında",
-    CANCELLED: "İptal",
-    COMPLETED: "Tamamlandı",
-  };
 
   return (
     <main className="min-h-screen p-6">

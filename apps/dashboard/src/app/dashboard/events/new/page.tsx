@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input } from "@repo/ui";
-import { categoriesApi, venuesApi, type Category, type Venue } from "@/lib/api";
+import { categoriesApi, venuesApi, eventsApi, type Category, type Venue } from "@/lib/api";
+import { DashboardLayout } from "@/components/DashboardLayout";
 
 export default function NewEventPage() {
   const router = useRouter();
@@ -97,7 +98,7 @@ export default function NewEventPage() {
   };
 
   return (
-    <main className="min-h-screen p-6">
+    <DashboardLayout>
       <div className="mx-auto max-w-2xl space-y-6">
         <h1 className="text-3xl font-bold">Yeni Etkinlik Oluştur</h1>
 
@@ -123,7 +124,7 @@ export default function NewEventPage() {
                 <label className="mb-1 block text-sm font-medium">Açıklama</label>
                 <textarea
                   value={form.description}
-                  onChange={(e) => handleChange("description", e.target.value)}
+                  onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => handleChange("description", e.target.value)}
                   className="w-full rounded-md border px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
                   rows={4}
                   placeholder="Etkinlik açıklaması"
@@ -216,6 +217,6 @@ export default function NewEventPage() {
           </CardContent>
         </Card>
       </div>
-    </main>
+    </DashboardLayout>
   );
 }

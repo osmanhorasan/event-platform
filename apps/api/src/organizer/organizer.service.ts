@@ -136,6 +136,35 @@ export class OrganizerService {
     return { orders, total, page, limit, totalPages: Math.ceil(total / limit) };
   }
 
+  async getAllOrders(
+    organizerId: string,
+    options?: { page?: number; limit?: number; status?: string },
+  ) {
+    const { page = 1, limit = 20, status } = options || {};
+
+    const where: Record<string, unknown> = {
+      event: { organizerId },
+    };
+    if (status) where.status = status;
+
+    const [orders, total] = await Promise.all([
+      this.prisma.order.findMany({
+        where,
+        skip: (page - 1) * limit,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          user: { select: { id: true, firstName: true, lastName: true, email: true } },
+          event: { select: { id: true, title: true } },
+          items: { include: { ticketType: { select: { name: true } } } },
+        },
+      }),
+      this.prisma.order.count({ where }),
+    ]);
+
+    return { orders, total, page, limit, totalPages: Math.ceil(total / limit) };
+  }
+
   async getReports(organizerId: string, options?: { startDate?: string; endDate?: string }) {
     const where: Record<string, unknown> = {
       event: { organizerId },

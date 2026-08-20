@@ -24,6 +24,7 @@ import { EmailModule } from './email/email.module';
 import { GdprModule } from './gdpr/gdpr.module';
 import { ScheduleModule } from '@nestjs/schedule';
 import { WebhooksModule } from './webhooks/webhooks.module';
+import { PaymentsModule } from './payments/payments.module';
 
 @Module({
   imports: [
@@ -61,6 +62,7 @@ import { WebhooksModule } from './webhooks/webhooks.module';
     GdprModule,
     ScheduleModule.forRoot(),
     WebhooksModule,
+    PaymentsModule,
   ],
   controllers: [AppController],
   providers: [AppService, AppLoggerService],
