@@ -19,7 +19,7 @@ jobs:
           node-version: 20
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm run lint --filter=client --filter=dashboard --filter=admin
+      - run: pnpm run lint --filter=api --filter=client --filter=dashboard --filter=admin
       - name: Typecheck client
         run: cd apps/client && pnpm tsc --noEmit
       - name: Typecheck dashboard

@@ -29,9 +29,10 @@ import { VerifyEmailDto } from './dto/verify-email.dto';
 const REFRESH_TOKEN_OPTIONS = {
   httpOnly: true,
   secure: process.env.NODE_ENV === 'production',
-  sameSite: 'strict' as const,
+  sameSite: (process.env.COOKIE_DOMAIN ? 'lax' : 'strict') as 'lax' | 'strict',
   path: '/',
   maxAge: 7 * 24 * 60 * 60 * 1000, // 7 gün
+  ...(process.env.COOKIE_DOMAIN ? { domain: process.env.COOKIE_DOMAIN } : {}),
 };
 
 @ApiBearerAuth()

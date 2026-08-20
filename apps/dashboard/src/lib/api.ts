@@ -362,3 +362,50 @@ export const authApi = {
     return authenticatedRequest<User>("/auth/me");
   },
 };
+
+export type Organization = {
+  id: string;
+  name: string;
+  slug: string;
+  status: string;
+  plan: string;
+  balance: number;
+  taxId?: string;
+  legalName?: string;
+  billingEmail?: string;
+  monthlyEventLimit: number;
+  maxActiveEvents: number;
+  payouts?: {
+    id: string;
+    amount: number;
+    status: string;
+    note?: string;
+    createdAt: string;
+    paidAt?: string;
+  }[];
+};
+
+export const organizationsApi = {
+  getMine() {
+    return authenticatedRequest<{ membershipRole: string; organization: Organization } | null>(
+      "/organizations/me",
+    );
+  },
+  updateMine(input: {
+    name?: string;
+    taxId?: string;
+    legalName?: string;
+    billingEmail?: string;
+  }) {
+    return authenticatedRequest<Organization>("/organizations/me", {
+      method: "PUT",
+      body: JSON.stringify(input),
+    });
+  },
+  requestPayout(amount: number, note?: string) {
+    return authenticatedRequest("/organizations/payouts", {
+      method: "POST",
+      body: JSON.stringify({ amount, note }),
+    });
+  },
+};

@@ -5,20 +5,50 @@ import { PrismaService } from '../prisma/prisma.service';
 export class OrganizerService {
   constructor(private readonly prisma: PrismaService) {}
 
+  private async eventScope(userId: string): Promise<
+    { organizationId: string } | { organizerId: string }
+  > {
+    const membership = await this.prisma.organizationMember.findFirst({
+      where: { userId },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (membership) {
+      return { organizationId: membership.organizationId };
+    }
+    return { organizerId: userId };
+  }
+
+  private async assertCanAccessEvent(
+    event: { organizerId: string; organizationId: string | null },
+    userId: string,
+  ) {
+    if (event.organizerId === userId) return;
+    if (event.organizationId) {
+      const member = await this.prisma.organizationMember.findFirst({
+        where: { userId, organizationId: event.organizationId },
+      });
+      if (member) return;
+    }
+    throw new ForbiddenException('You can only view your own events');
+  }
+
   async getDashboard(organizerId: string) {
+    const scope = await this.eventScope(organizerId);
+    const eventFilter = { event: scope };
+
     const [totalEvents, publishedEvents, totalOrders, totalRevenue, recentOrders, upcomingEvents] =
       await Promise.all([
-        this.prisma.event.count({ where: { organizerId } }),
-        this.prisma.event.count({ where: { organizerId, status: 'PUBLISHED' } }),
+        this.prisma.event.count({ where: scope }),
+        this.prisma.event.count({ where: { ...scope, status: 'PUBLISHED' } }),
         this.prisma.order.count({
-          where: { event: { organizerId }, status: 'CONFIRMED' },
+          where: { ...eventFilter, status: 'CONFIRMED' },
         }),
         this.prisma.order.aggregate({
-          where: { event: { organizerId }, status: 'CONFIRMED' },
+          where: { ...eventFilter, status: 'CONFIRMED' },
           _sum: { totalAmount: true },
         }),
         this.prisma.order.findMany({
-          where: { event: { organizerId } },
+          where: eventFilter,
           take: 10,
           orderBy: { createdAt: 'desc' },
           include: {
@@ -28,7 +58,7 @@ export class OrganizerService {
           },
         }),
         this.prisma.event.findMany({
-          where: { organizerId, status: 'PUBLISHED', date: { gte: new Date() } },
+          where: { ...scope, status: 'PUBLISHED', date: { gte: new Date() } },
           take: 5,
           orderBy: { date: 'asc' },
           include: {
@@ -53,8 +83,9 @@ export class OrganizerService {
 
   async getEvents(organizerId: string, options?: { page?: number; limit?: number; status?: string }) {
     const { page = 1, limit = 20, status } = options || {};
+    const scope = await this.eventScope(organizerId);
 
-    const where: Record<string, unknown> = { organizerId };
+    const where: Record<string, unknown> = { ...scope };
     if (status) where.status = status;
 
     const [events, total] = await Promise.all([
@@ -93,10 +124,7 @@ export class OrganizerService {
       throw new NotFoundException('Event not found');
     }
 
-    if (event.organizerId !== organizerId) {
-      throw new ForbiddenException('You can only view your own events');
-    }
-
+    await this.assertCanAccessEvent(event, organizerId);
     return event;
   }
 
@@ -111,9 +139,7 @@ export class OrganizerService {
       throw new NotFoundException('Event not found');
     }
 
-    if (event.organizerId !== organizerId) {
-      throw new ForbiddenException('You can only view orders for your own events');
-    }
+    await this.assertCanAccessEvent(event, organizerId);
 
     const { page = 1, limit = 20, status } = options || {};
     const where: Record<string, unknown> = { eventId };
@@ -141,15 +167,16 @@ export class OrganizerService {
     options?: { page?: number; limit?: number; status?: string; search?: string },
   ) {
     const { page = 1, limit = 20, status, search } = options || {};
+    const scope = await this.eventScope(organizerId);
 
     const where: Record<string, unknown> = {
-      event: { organizerId },
+      event: scope,
     };
     if (status) where.status = status;
     if (search?.trim()) {
       where.OR = [
         { orderNumber: { contains: search.trim(), mode: 'insensitive' } },
-        { event: { title: { contains: search.trim(), mode: 'insensitive' }, organizerId } },
+        { event: { title: { contains: search.trim(), mode: 'insensitive' }, ...scope } },
       ];
     }
 
@@ -172,10 +199,11 @@ export class OrganizerService {
   }
 
   async getOrderById(organizerId: string, orderId: string) {
+    const scope = await this.eventScope(organizerId);
     const order = await this.prisma.order.findFirst({
       where: {
         id: orderId,
-        event: { organizerId },
+        event: scope,
       },
       include: {
         user: { select: { id: true, firstName: true, lastName: true, email: true } },
@@ -193,8 +221,9 @@ export class OrganizerService {
   }
 
   async getReports(organizerId: string, options?: { startDate?: string; endDate?: string }) {
+    const scope = await this.eventScope(organizerId);
     const where: Record<string, unknown> = {
-      event: { organizerId },
+      event: scope,
       status: 'CONFIRMED',
     };
 

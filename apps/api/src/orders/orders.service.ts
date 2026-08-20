@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from '../email/email.service';
 import { CreateOrderDto } from './dto/create-order.dto';
@@ -11,6 +12,7 @@ export class OrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly email: EmailService,
+    private readonly config: ConfigService,
   ) {}
 
   private generateOrderNumber(): string {
@@ -19,7 +21,17 @@ export class OrdersService {
     return `ORD-${timestamp}-${random}`;
   }
 
+  private calculatePlatformFee(subtotal: number): number {
+    const percent = this.config.get<number>('PLATFORM_FEE_PERCENT') ?? 4;
+    const fixed = this.config.get<number>('PLATFORM_FEE_FIXED') ?? 2;
+    return Math.round((subtotal * (percent / 100) + fixed) * 100) / 100;
+  }
+
   async create(dto: CreateOrderDto, userId: string) {
+    if (!dto.kvkkConsent || !dto.distanceSalesConsent) {
+      throw new BadRequestException('KVKK and distance sales consents are required');
+    }
+
     const event = await this.prisma.event.findUnique({
       where: { id: dto.eventId },
       include: { ticketTypes: { where: { isActive: true } } },
@@ -33,7 +45,7 @@ export class OrdersService {
       throw new BadRequestException('Event is not available for purchase');
     }
 
-    let totalAmount = 0;
+    let subtotal = 0;
     const orderItems: Array<{
       ticketTypeId: string;
       quantity: number;
@@ -78,7 +90,7 @@ export class OrdersService {
 
       const unitPrice = Number(ticketType.price);
       const totalPrice = unitPrice * item.quantity;
-      totalAmount += totalPrice;
+      subtotal += totalPrice;
 
       orderItems.push({
         ticketTypeId: item.ticketTypeId,
@@ -108,35 +120,41 @@ export class OrdersService {
         throw new BadRequestException('Coupon usage limit reached');
       }
 
-      if (coupon.minAmount && totalAmount < Number(coupon.minAmount)) {
+      if (coupon.minAmount && subtotal < Number(coupon.minAmount)) {
         throw new BadRequestException(
           `Minimum amount for this coupon is ${coupon.minAmount}`,
         );
       }
 
       if (coupon.type === 'PERCENTAGE') {
-        discountAmount = totalAmount * (Number(coupon.value) / 100);
+        discountAmount = subtotal * (Number(coupon.value) / 100);
       } else {
         discountAmount = Number(coupon.value);
       }
 
-      totalAmount = Math.max(0, totalAmount - discountAmount);
+      subtotal = Math.max(0, subtotal - discountAmount);
       couponId = coupon.id;
     }
 
-    // Soft hold: PENDING order reserves capacity via availability check above.
-    // sold++ and confirmation email happen only on CONFIRMED.
-    // Coupon usedCount is held here to prevent double-use of limited coupons.
+    const platformFee = this.calculatePlatformFee(subtotal);
+    const totalAmount = Math.round((subtotal + platformFee) * 100) / 100;
+
     const order = await this.prisma.$transaction(async (tx) => {
       const newOrder = await tx.order.create({
         data: {
           orderNumber: this.generateOrderNumber(),
+          subtotal,
+          platformFee,
           totalAmount,
           couponId,
           paymentMethod: dto.paymentMethod,
           notes: dto.notes,
           userId,
           eventId: dto.eventId,
+          organizationId: event.organizationId,
+          kvkkConsent: true,
+          distanceSalesConsent: true,
+          consentAt: new Date(),
           items: {
             create: orderItems,
           },
@@ -333,6 +351,8 @@ export class OrdersService {
       return order;
     }
 
+    const creditAmount = Number(order.subtotal ?? 0);
+
     const updated = await this.prisma.$transaction(async (tx) => {
       const updatedOrder = await tx.order.update({
         where: { id: orderId },
@@ -355,6 +375,13 @@ export class OrdersService {
         });
       }
 
+      if (order.organizationId && creditAmount > 0) {
+        await tx.organization.update({
+          where: { id: order.organizationId },
+          data: { balance: { increment: creditAmount } },
+        });
+      }
+
       return updatedOrder;
     });
 
@@ -369,6 +396,7 @@ export class OrdersService {
             unitPrice: Number(item.unitPrice),
           })),
           totalAmount: Number(order.totalAmount),
+          orderId: order.id,
         })
         .catch(() => {});
     }

@@ -3,13 +3,17 @@ import { AuthGuard } from '@nestjs/passport';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { AdminService } from './admin.service';
-import { UserRole, EventStatus } from '@prisma/client';
+import { OrganizationsService } from '../organizations/organizations.service';
+import { OrgPlan, UserRole, EventStatus } from '@prisma/client';
 
 @Controller('admin')
 @UseGuards(AuthGuard('access-token'), RolesGuard)
 @Roles('ADMIN')
 export class AdminController {
-  constructor(private readonly adminService: AdminService) {}
+  constructor(
+    private readonly adminService: AdminService,
+    private readonly organizationsService: OrganizationsService,
+  ) {}
 
   @Get('dashboard')
   getDashboard() {
@@ -78,5 +82,53 @@ export class AdminController {
     @Query('endDate') endDate?: string,
   ) {
     return this.adminService.getReports({ startDate, endDate });
+  }
+
+  @Get('applications')
+  listApplications(@Query('status') status?: string) {
+    return this.organizationsService.listApplications(status);
+  }
+
+  @Post('applications/:id/approve')
+  approveApplication(@Param('id') id: string) {
+    return this.organizationsService.approveApplication(id);
+  }
+
+  @Post('applications/:id/reject')
+  rejectApplication(@Param('id') id: string) {
+    return this.organizationsService.rejectApplication(id);
+  }
+
+  @Get('organizations')
+  listOrganizations() {
+    return this.organizationsService.listOrganizations();
+  }
+
+  @Put('organizations/:id/plan')
+  setPlan(@Param('id') id: string, @Body('plan') plan: OrgPlan) {
+    return this.organizationsService.setPlan(id, plan);
+  }
+
+  @Put('organizations/:id/status')
+  setOrgStatus(
+    @Param('id') id: string,
+    @Body('status') status: 'PENDING' | 'ACTIVE' | 'SUSPENDED',
+  ) {
+    return this.organizationsService.setStatus(id, status);
+  }
+
+  @Get('payouts')
+  listPayouts(@Query('status') status?: string) {
+    return this.organizationsService.listPayouts(status);
+  }
+
+  @Post('payouts/:id/paid')
+  markPayoutPaid(@Param('id') id: string, @Body('note') note?: string) {
+    return this.organizationsService.markPayoutPaid(id, note);
+  }
+
+  @Post('payouts/:id/reject')
+  rejectPayout(@Param('id') id: string, @Body('note') note?: string) {
+    return this.organizationsService.rejectPayout(id, note);
   }
 }

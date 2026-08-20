@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, ConflictException, ForbiddenException } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
 import { CreateEventDto } from './dto/create-event.dto';
@@ -129,10 +129,39 @@ export class EventsService {
       throw new ConflictException('Event with this slug already exists');
     }
 
+    const membership = await this.prisma.organizationMember.findFirst({
+      where: { userId: organizerId },
+      include: { organization: true },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    if (membership?.organization) {
+      const org = membership.organization;
+      if (org.status !== 'ACTIVE') {
+        throw new BadRequestException('Organization is not active');
+      }
+      const startOfMonth = new Date();
+      startOfMonth.setDate(1);
+      startOfMonth.setHours(0, 0, 0, 0);
+      const createdThisMonth = await this.prisma.event.count({
+        where: {
+          organizationId: org.id,
+          createdAt: { gte: startOfMonth },
+          deletedAt: null,
+        },
+      });
+      if (createdThisMonth >= org.monthlyEventLimit) {
+        throw new BadRequestException(
+          `Plan limit: max ${org.monthlyEventLimit} events per month`,
+        );
+      }
+    }
+
     const event = await this.prisma.event.create({
       data: {
         ...dto,
         organizerId,
+        organizationId: membership?.organizationId,
         date: new Date(dto.date),
         dateEnd: dto.dateEnd ? new Date(dto.dateEnd) : undefined,
         doorsOpen: dto.doorsOpen ? new Date(dto.doorsOpen) : undefined,
@@ -183,7 +212,10 @@ export class EventsService {
   }
 
   async updateStatus(id: string, status: EventStatus, userId: string, userRole: string) {
-    const event = await this.prisma.event.findUnique({ where: { id } });
+    const event = await this.prisma.event.findUnique({
+      where: { id },
+      include: { ticketTypes: { where: { isActive: true, deletedAt: null } } },
+    });
 
     if (!event) {
       throw new NotFoundException('Event not found');
@@ -191,6 +223,36 @@ export class EventsService {
 
     if (event.organizerId !== userId && userRole !== 'ADMIN') {
       throw new ForbiddenException('You can only update your own events');
+    }
+
+    if (status === 'PUBLISHED') {
+      if (!event.ticketTypes.length) {
+        throw new BadRequestException('Publish requires at least one active ticket type');
+      }
+
+      if (event.organizationId) {
+        const org = await this.prisma.organization.findUnique({
+          where: { id: event.organizationId },
+        });
+        if (org) {
+          if (org.status !== 'ACTIVE') {
+            throw new BadRequestException('Organization is not active');
+          }
+          const activeCount = await this.prisma.event.count({
+            where: {
+              organizationId: org.id,
+              status: 'PUBLISHED',
+              deletedAt: null,
+              NOT: { id },
+            },
+          });
+          if (activeCount >= org.maxActiveEvents) {
+            throw new BadRequestException(
+              `Plan limit: max ${org.maxActiveEvents} active published events`,
+            );
+          }
+        }
+      }
     }
 
     const updated = await this.prisma.event.update({

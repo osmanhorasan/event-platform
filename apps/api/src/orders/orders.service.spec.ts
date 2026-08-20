@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { OrdersService } from './orders.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from '../email/email.service';
+import { ConfigService } from '@nestjs/config';
 import { NotFoundException, BadRequestException } from '@nestjs/common';
 
 describe('OrdersService', () => {
@@ -72,6 +73,16 @@ describe('OrdersService', () => {
           provide: EmailService,
           useValue: { sendOrderConfirmation: jest.fn().mockResolvedValue(undefined) },
         },
+        {
+          provide: ConfigService,
+          useValue: {
+            get: (key: string) => {
+              if (key === 'PLATFORM_FEE_PERCENT') return 4;
+              if (key === 'PLATFORM_FEE_FIXED') return 2;
+              return undefined;
+            },
+          },
+        },
       ],
     }).compile();
 
@@ -87,6 +98,7 @@ describe('OrdersService', () => {
       prisma.event.findUnique.mockResolvedValue({
         id: 'event-1',
         status: 'PUBLISHED',
+        organizationId: null,
         ticketTypes: [
           {
             id: 'tt-1',
@@ -120,6 +132,8 @@ describe('OrdersService', () => {
         {
           eventId: 'event-1',
           items: [{ ticketTypeId: 'tt-1', quantity: 2 }],
+          kvkkConsent: true,
+          distanceSalesConsent: true,
         },
         'user-1',
       );
@@ -132,7 +146,12 @@ describe('OrdersService', () => {
 
       await expect(
         service.create(
-          { eventId: 'nonexistent', items: [{ ticketTypeId: 'tt-1', quantity: 1 }] },
+          {
+            eventId: 'nonexistent',
+            items: [{ ticketTypeId: 'tt-1', quantity: 1 }],
+            kvkkConsent: true,
+            distanceSalesConsent: true,
+          },
           'user-1',
         ),
       ).rejects.toThrow(NotFoundException);
@@ -147,7 +166,12 @@ describe('OrdersService', () => {
 
       await expect(
         service.create(
-          { eventId: 'event-1', items: [{ ticketTypeId: 'tt-1', quantity: 1 }] },
+          {
+            eventId: 'event-1',
+            items: [{ ticketTypeId: 'tt-1', quantity: 1 }],
+            kvkkConsent: true,
+            distanceSalesConsent: true,
+          },
           'user-1',
         ),
       ).rejects.toThrow(BadRequestException);
@@ -173,7 +197,12 @@ describe('OrdersService', () => {
 
       await expect(
         service.create(
-          { eventId: 'event-1', items: [{ ticketTypeId: 'tt-1', quantity: 5 }] },
+          {
+            eventId: 'event-1',
+            items: [{ ticketTypeId: 'tt-1', quantity: 5 }],
+            kvkkConsent: true,
+            distanceSalesConsent: true,
+          },
           'user-1',
         ),
       ).rejects.toThrow(BadRequestException);

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input } from "@repo/ui";
 import {
   ordersApi,
@@ -36,11 +37,15 @@ function CheckoutContent() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [providers, setProviders] = useState<PaymentProvider[]>([]);
   const [provider, setProvider] = useState<PaymentProvider | "">("");
+  const [feePercent, setFeePercent] = useState(4);
+  const [feeFixed, setFeeFixed] = useState(2);
   const [identityNumber, setIdentityNumber] = useState("");
   const [address, setAddress] = useState("");
   const [city, setCity] = useState("");
   const [phone, setPhone] = useState("");
   const [iyzicoHtml, setIyzicoHtml] = useState<string | null>(null);
+  const [kvkkConsent, setKvkkConsent] = useState(false);
+  const [distanceSalesConsent, setDistanceSalesConsent] = useState(false);
 
   useEffect(() => {
     const data = sessionStorage.getItem("checkout");
@@ -56,6 +61,10 @@ function CheckoutContent() {
         setProviders(res.providers);
         if (res.providers.length > 0) {
           setProvider(res.providers[0]);
+        }
+        if (res.platformFee) {
+          setFeePercent(res.platformFee.percent);
+          setFeeFixed(res.platformFee.fixed);
         }
       })
       .catch(() => {
@@ -85,13 +94,22 @@ function CheckoutContent() {
     }
   };
 
-  const finalAmount = Math.max(0, (checkoutData?.totalAmount || 0) - couponDiscount);
+  const subtotal = Math.max(0, (checkoutData?.totalAmount || 0) - couponDiscount);
+  const platformFee =
+    Math.round((subtotal * (feePercent / 100) + feeFixed) * 100) / 100;
+  const finalAmount = Math.round((subtotal + platformFee) * 100) / 100;
 
   const handlePayment = async () => {
     if (!checkoutData || loading) return;
 
     if (!provider) {
       setError("Ödeme sağlayıcısı yapılandırılmamış. Yöneticinize başvurun.");
+      setShowConfirm(false);
+      return;
+    }
+
+    if (!kvkkConsent || !distanceSalesConsent) {
+      setError("KVKK ve mesafeli satış onayları zorunludur.");
       setShowConfirm(false);
       return;
     }
@@ -117,6 +135,8 @@ function CheckoutContent() {
         items: checkoutData.items,
         couponCode: couponCode || undefined,
         paymentMethod: provider,
+        kvkkConsent: true,
+        distanceSalesConsent: true,
       });
 
       const payment = await paymentsApi.initiate({
@@ -161,6 +181,7 @@ function CheckoutContent() {
       <main className="min-h-screen p-6">
         <div className="mx-auto max-w-2xl space-y-4">
           <h1 className="text-2xl font-bold">3D Secure Ödeme</h1>
+          <p className="text-sm text-gray-500">Ödeme bekleniyor — işlemi tamamlayın.</p>
           <div dangerouslySetInnerHTML={{ __html: iyzicoHtml }} />
         </div>
       </main>
@@ -267,11 +288,54 @@ function CheckoutContent() {
               )}
             </div>
 
-            <div className="border-t pt-4">
-              <div className="flex items-center justify-between text-lg font-bold">
+            <div className="border-t pt-4 space-y-2 text-sm">
+              <div className="flex justify-between">
+                <span>Ara toplam</span>
+                <span>{subtotal.toFixed(2)} ₺</span>
+              </div>
+              <div className="flex justify-between text-gray-600">
+                <span>Hizmet bedeli (%{feePercent} + {feeFixed.toFixed(2)} ₺)</span>
+                <span>{platformFee.toFixed(2)} ₺</span>
+              </div>
+              <div className="flex items-center justify-between text-lg font-bold pt-2">
                 <span>Toplam</span>
                 <span className="text-green-600">{finalAmount.toFixed(2)} ₺</span>
               </div>
+            </div>
+
+            <div className="border-t pt-4 space-y-3 text-sm">
+              <label className="flex items-start gap-2">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={kvkkConsent}
+                  onChange={(e) => setKvkkConsent(e.target.checked)}
+                />
+                <span>
+                  <Link href="/privacy" className="text-blue-600 underline" target="_blank">
+                    KVKK / Gizlilik
+                  </Link>{" "}
+                  metnini okudum, kişisel verilerimin işlenmesini onaylıyorum.
+                </span>
+              </label>
+              <label className="flex items-start gap-2">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={distanceSalesConsent}
+                  onChange={(e) => setDistanceSalesConsent(e.target.checked)}
+                />
+                <span>
+                  <Link href="/terms" className="text-blue-600 underline" target="_blank">
+                    Mesafeli satış
+                  </Link>{" "}
+                  ve{" "}
+                  <Link href="/refund-policy" className="text-blue-600 underline" target="_blank">
+                    iade politikası
+                  </Link>{" "}
+                  koşullarını kabul ediyorum.
+                </span>
+              </label>
             </div>
 
             {error && (
@@ -283,7 +347,7 @@ function CheckoutContent() {
             <Button
               className="w-full"
               onClick={() => setShowConfirm(true)}
-              disabled={loading || providers.length === 0}
+              disabled={loading || providers.length === 0 || !kvkkConsent || !distanceSalesConsent}
             >
               {loading ? "Isleniyor..." : "Odeme Yap"}
             </Button>

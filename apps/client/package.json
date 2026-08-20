@@ -11,6 +11,7 @@
     "test:e2e:ui": "playwright test --ui"
   },
   "dependencies": {
+    "@repo/sdk": "workspace:*",
     "@repo/ui": "workspace:*",
     "next": "15.5.2",
     "react": "19.1.0",

@@ -7,8 +7,11 @@ import { json, urlencoded, raw } from 'express';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
+import { initSentry } from './common/config/sentry.config';
 
 async function bootstrap() {
+  await initSentry();
+
   const app = await NestFactory.create(AppModule, {
     bodyParser: false,
   });

@@ -59,11 +59,22 @@ services:
       CLIENT_URL: ${CLIENT_URL:-https://eventplatform.com}
       API_PUBLIC_URL: ${API_PUBLIC_URL:-https://api.eventplatform.com}
       CORS_ORIGINS: ${CORS_ORIGINS:-https://eventplatform.com,https://dashboard.eventplatform.com,https://admin.eventplatform.com}
+      COOKIE_DOMAIN: ${COOKIE_DOMAIN:-.eventplatform.com}
       PORT: 4000
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER}
+      SMTP_PASS: ${SMTP_PASS}
+      EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-Event Platform}
+      EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-noreply@eventplatform.com}
       IYZICO_API_KEY: ${IYZICO_API_KEY:-}
       IYZICO_SECRET_KEY: ${IYZICO_SECRET_KEY:-}
+      IYZICO_BASE_URL: ${IYZICO_BASE_URL:-}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      PLATFORM_FEE_PERCENT: ${PLATFORM_FEE_PERCENT:-4}
+      PLATFORM_FEE_FIXED: ${PLATFORM_FEE_FIXED:-2}
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:4000/api/v1/health/live || exit 1"]
       interval: 30s

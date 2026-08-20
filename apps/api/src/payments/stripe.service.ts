@@ -11,7 +11,7 @@ export class StripeService {
     const secret = this.config.get<string>('STRIPE_SECRET_KEY');
     if (secret) {
       this.client = new Stripe(secret, {
-        apiVersion: '2024-12-18.acacia',
+        apiVersion: '2026-07-29.dahlia',
         typescript: true,
       });
     } else {

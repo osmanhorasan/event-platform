@@ -88,6 +88,12 @@ export default function AdminPage() {
           <Link href="/admin/reports">
             <Card className="cursor-pointer hover:shadow-md">Raporlar</Card>
           </Link>
+          <Link href="/admin/applications">
+            <Card className="cursor-pointer hover:shadow-md">Basvurular</Card>
+          </Link>
+          <Link href="/admin/payouts">
+            <Card className="cursor-pointer hover:shadow-md">Payout / Plan</Card>
+          </Link>
         </div>
 
         <div className="rounded-xl border p-6">

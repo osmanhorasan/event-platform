@@ -130,8 +130,10 @@ export type AdminDashboard = {
 export type AdminReports = {
   totalOrders: number;
   totalRevenue: number;
+  totalPlatformFee?: number;
+  totalSubtotal?: number;
   newUsers: number;
-  byEvent: { event: Event; orders: number; revenue: number }[];
+  byEvent: { event: Event; orders: number; revenue: number; platformFee?: number }[];
 };
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -221,6 +223,74 @@ export const adminApi = {
     if (endDate) params.set("endDate", endDate);
     const query = params.toString();
     return authenticatedRequest<AdminReports>(`/admin/reports${query ? `?${query}` : ""}`);
+  },
+  getApplications(status?: string) {
+    const params = new URLSearchParams();
+    if (status) params.set("status", status);
+    const query = params.toString();
+    return authenticatedRequest<
+      {
+        id: string;
+        companyName: string;
+        taxId?: string;
+        phone?: string;
+        message?: string;
+        status: string;
+        createdAt: string;
+        user: { id: string; email: string; firstName?: string; lastName?: string };
+      }[]
+    >(`/admin/applications${query ? `?${query}` : ""}`);
+  },
+  approveApplication(id: string) {
+    return authenticatedRequest(`/admin/applications/${id}/approve`, { method: "POST" });
+  },
+  rejectApplication(id: string) {
+    return authenticatedRequest(`/admin/applications/${id}/reject`, { method: "POST" });
+  },
+  getOrganizations() {
+    return authenticatedRequest<
+      {
+        id: string;
+        name: string;
+        slug: string;
+        plan: string;
+        status: string;
+        balance: number;
+      }[]
+    >("/admin/organizations");
+  },
+  setOrganizationPlan(id: string, plan: string) {
+    return authenticatedRequest(`/admin/organizations/${id}/plan`, {
+      method: "PUT",
+      body: JSON.stringify({ plan }),
+    });
+  },
+  getPayouts(status?: string) {
+    const params = new URLSearchParams();
+    if (status) params.set("status", status);
+    const query = params.toString();
+    return authenticatedRequest<
+      {
+        id: string;
+        amount: number;
+        status: string;
+        note?: string;
+        createdAt: string;
+        organization: { id: string; name: string; slug: string; balance: number };
+      }[]
+    >(`/admin/payouts${query ? `?${query}` : ""}`);
+  },
+  markPayoutPaid(id: string, note?: string) {
+    return authenticatedRequest(`/admin/payouts/${id}/paid`, {
+      method: "POST",
+      body: JSON.stringify({ note }),
+    });
+  },
+  rejectPayout(id: string, note?: string) {
+    return authenticatedRequest(`/admin/payouts/${id}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ note }),
+    });
   },
 };
 

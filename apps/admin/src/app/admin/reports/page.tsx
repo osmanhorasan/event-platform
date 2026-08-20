@@ -52,7 +52,7 @@ export default function AdminReportsPage() {
           <p className="text-gray-500">Yukleniyor...</p>
         ) : reports ? (
           <>
-            <div className="grid grid-cols-3 gap-4 mb-6">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
               <div className="bg-white rounded-lg shadow p-4">
                 <p className="text-sm text-gray-500">Toplam Siparis</p>
                 <p className="text-2xl font-bold">{reports.totalOrders}</p>
@@ -60,6 +60,12 @@ export default function AdminReportsPage() {
               <div className="bg-white rounded-lg shadow p-4">
                 <p className="text-sm text-gray-500">Toplam Gelir</p>
                 <p className="text-2xl font-bold">{Number(reports.totalRevenue).toLocaleString("tr-TR")} TL</p>
+              </div>
+              <div className="bg-white rounded-lg shadow p-4">
+                <p className="text-sm text-gray-500">Platform Fee</p>
+                <p className="text-2xl font-bold text-blue-600">
+                  {Number(reports.totalPlatformFee || 0).toLocaleString("tr-TR")} TL
+                </p>
               </div>
               <div className="bg-white rounded-lg shadow p-4">
                 <p className="text-sm text-gray-500">Yeni Kullanici</p>

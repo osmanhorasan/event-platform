@@ -1,19 +1,28 @@
-// Sentry configuration placeholder for Next.js
-// Production'da @sentry/nextjs kullanilacak
-// DSN: process.env.NEXT_PUBLIC_SENTRY_DSN
-
 export const clientSentryConfig = {
-  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN || '',
-  environment: process.env.NODE_ENV || 'development',
-  tracesSampleRate: process.env.NODE_ENV === 'production' ? 0.1 : 1.0,
-  enabled: !!process.env.NEXT_PUBLIC_SENTRY_DSN,
+  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN || "",
+  environment: process.env.NODE_ENV || "development",
+  tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+  enabled: Boolean(process.env.NEXT_PUBLIC_SENTRY_DSN),
 };
 
-// Next.js icin next.config.ts'e eklenecek:
-//
-// const { withSentryConfig } = require('@sentry/nextjs');
-// module.exports = withSentryConfig(nextConfig, { silent: true });
-//
-// sentry.client.config.ts dosyasinda:
-// import * as Sentry from '@sentry/nextjs';
-// Sentry.init(clientSentryConfig);
+/** Call from instrumentation.ts when DSN is set. Install `@sentry/nextjs` for full SDK. */
+export async function initClientSentry(): Promise<void> {
+  if (!clientSentryConfig.enabled) return;
+
+  const mod = process.env.SENTRY_NEXT_MODULE || "@sentry/nextjs";
+  try {
+    // Dynamic load keeps apps buildable without the package until DSN is wired in prod.
+    const Sentry = await (Function(`return import(${JSON.stringify(mod)})`)() as Promise<{
+      init: (opts: Record<string, unknown>) => void;
+    }>);
+    Sentry.init({
+      dsn: clientSentryConfig.dsn,
+      environment: clientSentryConfig.environment,
+      tracesSampleRate: clientSentryConfig.tracesSampleRate,
+    });
+  } catch {
+    console.warn(
+      `[sentry] DSN present but ${mod} could not be loaded — add dependency to enable reporting`,
+    );
+  }
+}

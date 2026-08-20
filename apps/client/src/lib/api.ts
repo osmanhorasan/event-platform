@@ -297,7 +297,15 @@ export const eventsApi = {
 };
 
 export const ordersApi = {
-  create(input: { eventId: string; couponCode?: string; paymentMethod?: string; notes?: string; items: { ticketTypeId: string; quantity: number }[] }) {
+  create(input: {
+    eventId: string;
+    couponCode?: string;
+    paymentMethod?: string;
+    notes?: string;
+    kvkkConsent: boolean;
+    distanceSalesConsent: boolean;
+    items: { ticketTypeId: string; quantity: number }[];
+  }) {
     return authenticatedRequest<Order>("/orders", {
       method: "POST",
       body: JSON.stringify(input),
@@ -345,7 +353,10 @@ export type PaymentInitiateResult = {
 
 export const paymentsApi = {
   getProviders() {
-    return request<{ providers: PaymentProvider[] }>("/payments/providers");
+    return request<{
+      providers: PaymentProvider[];
+      platformFee: { percent: number; fixed: number };
+    }>("/payments/providers");
   },
 
   initiate(input: {
@@ -490,5 +501,37 @@ export const adminApi = {
     if (endDate) params.set("endDate", endDate);
     const query = params.toString();
     return authenticatedRequest<{ totalOrders: number; totalRevenue: number; newUsers: number; byEvent: { event: Event; orders: number; revenue: number }[] }>(`/admin/reports${query ? `?${query}` : ""}`);
+  },
+};
+
+export const organizationsApi = {
+  getMine() {
+    return authenticatedRequest<{
+      membershipRole: string;
+      organization: {
+        id: string;
+        name: string;
+        slug: string;
+        status: string;
+        plan: string;
+        balance: number;
+        taxId?: string;
+        legalName?: string;
+        billingEmail?: string;
+        monthlyEventLimit: number;
+        maxActiveEvents: number;
+      };
+    } | null>("/organizations/me");
+  },
+  apply(input: { companyName: string; taxId?: string; phone?: string; message?: string }) {
+    return authenticatedRequest("/organizations/apply", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+  myApplications() {
+    return authenticatedRequest<
+      { id: string; companyName: string; status: string; createdAt: string }[]
+    >("/organizations/applications/me");
   },
 };

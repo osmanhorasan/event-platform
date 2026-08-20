@@ -43,7 +43,13 @@ export class PaymentsController {
 
   @Get('providers')
   getProviders() {
-    return { providers: this.paymentService.getAvailableProviders() };
+    return {
+      providers: this.paymentService.getAvailableProviders(),
+      platformFee: {
+        percent: this.config.get<number>('PLATFORM_FEE_PERCENT') ?? 4,
+        fixed: this.config.get<number>('PLATFORM_FEE_FIXED') ?? 2,
+      },
+    };
   }
 
   @Post('initiate')

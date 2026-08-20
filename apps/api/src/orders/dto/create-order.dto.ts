@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsNumber, IsEnum, IsDateString, MinLength, MaxLength, Min, ValidateNested, IsArray } from 'class-validator';
+import { IsString, IsOptional, IsNumber, IsArray, ValidateNested, Min, IsBoolean } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class CreateOrderItemDto {
@@ -25,6 +25,12 @@ export class CreateOrderDto {
   @IsString()
   @IsOptional()
   notes?: string;
+
+  @IsBoolean()
+  kvkkConsent: boolean;
+
+  @IsBoolean()
+  distanceSalesConsent: boolean;
 
   @IsArray()
   @ValidateNested({ each: true })

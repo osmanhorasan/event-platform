@@ -201,9 +201,12 @@ export class AdminService {
       if (options.endDate) (where.paidAt as Record<string, unknown>).lte = new Date(options.endDate);
     }
 
-    const [totalOrders, totalRevenue, newUsers, ordersByCategory] = await Promise.all([
+    const [totalOrders, totals, newUsers, ordersByCategory] = await Promise.all([
       this.prisma.order.count({ where }),
-      this.prisma.order.aggregate({ where, _sum: { totalAmount: true } }),
+      this.prisma.order.aggregate({
+        where,
+        _sum: { totalAmount: true, platformFee: true, subtotal: true },
+      }),
       this.prisma.user.count({
         where: {
           createdAt: {
@@ -215,7 +218,7 @@ export class AdminService {
         by: ['eventId'],
         where,
         _count: { id: true },
-        _sum: { totalAmount: true },
+        _sum: { totalAmount: true, platformFee: true },
       }),
     ]);
 
@@ -229,12 +232,15 @@ export class AdminService {
 
     return {
       totalOrders,
-      totalRevenue: totalRevenue._sum.totalAmount || 0,
+      totalRevenue: totals._sum.totalAmount || 0,
+      totalPlatformFee: totals._sum.platformFee || 0,
+      totalSubtotal: totals._sum.subtotal || 0,
       newUsers,
       byEvent: ordersByCategory.map((o) => ({
         event: eventMap.get(o.eventId),
         orders: o._count.id,
         revenue: o._sum.totalAmount,
+        platformFee: o._sum.platformFee,
       })),
     };
   }

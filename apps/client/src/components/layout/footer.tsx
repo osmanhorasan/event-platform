@@ -30,7 +30,7 @@ export function Footer() {
             <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Organizatorler</h3>
             <ul className="mt-4 space-y-2">
               <li>
-                <Link href="/register" className="text-sm text-gray-600 hover:text-blue-600 dark:text-gray-400 dark:hover:text-blue-400">
+                <Link href="/become-organizer" className="text-sm text-gray-600 hover:text-blue-600 dark:text-gray-400 dark:hover:text-blue-400">
                   Organizator Ol
                 </Link>
               </li>
@@ -48,6 +48,11 @@ export function Footer() {
               <li>
                 <Link href="/privacy" className="text-sm text-gray-600 hover:text-blue-600 dark:text-gray-400 dark:hover:text-blue-400">
                   Gizlilik Politikasi
+                </Link>
+              </li>
+              <li>
+                <Link href="/refund-policy" className="text-sm text-gray-600 hover:text-blue-600 dark:text-gray-400 dark:hover:text-blue-400">
+                  Iade Politikasi
                 </Link>
               </li>
             </ul>

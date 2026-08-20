@@ -42,6 +42,36 @@ enum PluginType {
   EVENT_TYPE
 }
 
+enum OrgPlan {
+  STARTER
+  PRO
+  ENTERPRISE
+}
+
+enum OrgStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+}
+
+enum OrgMemberRole {
+  OWNER
+  ADMIN
+  STAFF
+}
+
+enum PayoutStatus {
+  PENDING
+  PAID
+  REJECTED
+}
+
+enum ApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 // ─── User & Auth ─────────────────────────────────────────
 
 model User {
@@ -62,6 +92,8 @@ model User {
   organizedEvents   Event[]
   orders            Order[]
   coupons           Coupon[]
+  organizationMembers OrganizationMember[]
+  organizerApplications OrganizerApplication[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -190,16 +222,18 @@ model Event {
   isFeatured  Boolean     @default(false)
   maxPerOrder Int         @default(10)
 
-  organizerId String
-  categoryId  String
-  venueId     String?
+  organizerId    String
+  organizationId String?
+  categoryId     String
+  venueId        String?
 
-  organizer   User        @relation(fields: [organizerId], references: [id])
-  category    Category    @relation(fields: [categoryId], references: [id])
-  venue       Venue?      @relation(fields: [venueId], references: [id])
-  ticketTypes TicketType[]
-  orders      Order[]
-  coupons     Coupon[]
+  organizer    User          @relation(fields: [organizerId], references: [id])
+  organization Organization? @relation(fields: [organizationId], references: [id])
+  category     Category      @relation(fields: [categoryId], references: [id])
+  venue        Venue?        @relation(fields: [venueId], references: [id])
+  ticketTypes  TicketType[]
+  orders       Order[]
+  coupons      Coupon[]
 
   deletedAt DateTime?
 
@@ -210,6 +244,7 @@ model Event {
   @@index([status])
   @@index([date])
   @@index([organizerId])
+  @@index([organizationId])
   @@index([categoryId])
   @@index([venueId])
   @@index([isFeatured])
@@ -250,22 +285,30 @@ model TicketType {
 // ─── Order ───────────────────────────────────────────────
 
 model Order {
-  id           String      @id @default(cuid())
-  orderNumber  String      @unique
-  status       OrderStatus @default(PENDING)
-  totalAmount  Decimal     @db.Decimal(10, 2)
-  currency     String      @default("TRY")
-  paymentId    String?
+  id            String      @id @default(cuid())
+  orderNumber   String      @unique
+  status        OrderStatus @default(PENDING)
+  subtotal      Decimal     @db.Decimal(10, 2) @default(0)
+  platformFee   Decimal     @db.Decimal(10, 2) @default(0)
+  totalAmount   Decimal     @db.Decimal(10, 2)
+  currency      String      @default("TRY")
+  paymentId     String?
   paymentMethod String?
-  couponId     String?
-  notes        String?
+  couponId      String?
+  notes         String?
 
-  userId   String
-  eventId  String
-  user     User    @relation(fields: [userId], references: [id])
-  event    Event   @relation(fields: [eventId], references: [id])
-  coupon   Coupon? @relation(fields: [couponId], references: [id])
-  items    OrderItem[]
+  kvkkConsent            Boolean   @default(false)
+  distanceSalesConsent   Boolean   @default(false)
+  consentAt              DateTime?
+
+  userId         String
+  eventId        String
+  organizationId String?
+  user           User          @relation(fields: [userId], references: [id])
+  event          Event         @relation(fields: [eventId], references: [id])
+  organization   Organization? @relation(fields: [organizationId], references: [id])
+  coupon         Coupon?       @relation(fields: [couponId], references: [id])
+  items          OrderItem[]
 
   paidAt      DateTime?
   cancelledAt DateTime?
@@ -275,6 +318,7 @@ model Order {
 
   @@index([userId])
   @@index([eventId])
+  @@index([organizationId])
   @@index([status])
   @@index([orderNumber])
   @@index([paymentId])
@@ -370,4 +414,87 @@ model PluginSetting {
 
   @@unique([pluginId, key])
   @@index([pluginId])
+}
+
+// ─── Organization / SaaS ─────────────────────────────────
+
+model Organization {
+  id               String    @id @default(cuid())
+  name             String
+  slug             String    @unique
+  status           OrgStatus @default(PENDING)
+  plan             OrgPlan   @default(STARTER)
+  balance          Decimal   @db.Decimal(12, 2) @default(0)
+  taxId            String?
+  legalName        String?
+  billingEmail     String?
+  monthlyEventLimit Int      @default(5)
+  maxActiveEvents   Int      @default(3)
+
+  members      OrganizationMember[]
+  events       Event[]
+  orders       Order[]
+  payouts      PayoutRequest[]
+  applications OrganizerApplication[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([slug])
+  @@index([status])
+  @@index([plan])
+}
+
+model OrganizationMember {
+  id             String        @id @default(cuid())
+  organizationId String
+  userId         String
+  role           OrgMemberRole @default(OWNER)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+  @@index([organizationId])
+}
+
+model PayoutRequest {
+  id             String       @id @default(cuid())
+  organizationId String
+  amount         Decimal      @db.Decimal(12, 2)
+  status         PayoutStatus @default(PENDING)
+  note           String?
+  paidAt         DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([organizationId])
+  @@index([status])
+}
+
+model OrganizerApplication {
+  id             String            @id @default(cuid())
+  userId         String
+  organizationId String?
+  companyName    String
+  taxId          String?
+  phone          String?
+  message        String?
+  status         ApplicationStatus @default(PENDING)
+  reviewedAt     DateTime?
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization? @relation(fields: [organizationId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([status])
 }

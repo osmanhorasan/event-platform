@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
+import { EmailService } from '../email/email.service';
 
 @Injectable()
 export class OrdersCleanupService {
@@ -10,6 +11,7 @@ export class OrdersCleanupService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
+    private readonly email: EmailService,
   ) {}
 
   @Cron(CronExpression.EVERY_5_MINUTES)
@@ -24,6 +26,8 @@ export class OrdersCleanupService {
       },
       include: {
         items: true,
+        user: { select: { email: true } },
+        event: { select: { title: true } },
       },
     });
 
@@ -34,7 +38,6 @@ export class OrdersCleanupService {
     this.logger.log(`Canceling ${expiredOrders.length} expired PENDING orders`);
 
     for (const order of expiredOrders) {
-      // PENDING never increments sold; only release coupon hold and cancel
       await this.prisma.$transaction(async (tx) => {
         await tx.order.update({
           where: { id: order.id },
@@ -52,6 +55,12 @@ export class OrdersCleanupService {
           });
         }
       });
+
+      if (order.user?.email) {
+        this.email
+          .sendPaymentFailed(order.user.email, order.orderNumber, order.event.title)
+          .catch(() => {});
+      }
 
       this.logger.log(`Order ${order.orderNumber} canceled (expired)`);
     }
